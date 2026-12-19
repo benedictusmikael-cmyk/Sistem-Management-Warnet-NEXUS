@@ -120,7 +120,7 @@ Centang semuanya. Satu saja tidak lolos → perbaiki dulu.
 - [ ] Nama tabel dan kolom **persis** sama dengan docs/02 bagian 4.
 - [ ] Proses POST dan `redirect()` ada **sebelum** `require ... layout/header.php`.
 - [ ] Semua link dan `require` memakai `$base`, tanpa `http://localhost` atau `http://warnet.test`.
-- [ ] Tidak ada CDN, framework, `class`, atau fungsi baru di luar `fungsi.php`.
+- [ ] Tidak ada CDN, framework PHP, `class`, atau fungsi baru di luar `fungsi.php`. Tailwind CSS boleh (NFR-08), lewat `src/output.css` hasil build, bukan CDN.
 - [ ] Tidak ada rumus biaya di luar `hitung_biaya()` / `hitung_diskon()`.
 - [ ] Tidak mengubah file atau blok milik anggota lain.
 
@@ -134,7 +134,8 @@ Centang semuanya. Satu saja tidak lolos → perbaiki dulu.
 
 - [ ] Blok FRONTEND tidak berisi query, `$_POST`, validasi, atau perhitungan.
 - [ ] Hanya memakai variabel yang tertulis di KONTRAK DATA.
-- [ ] Hanya memakai class yang ada di `style.css`; tidak ada `style="..."` inline atau `<style>` di file halaman.
+- [ ] Hanya memakai class yang ada di `style.css` atau class utility Tailwind; tidak ada `style="..."` inline atau `<style>` di file halaman.
+- [ ] Jika menambah class Tailwind baru, sudah menjalankan `npm run build:css` dan ikut meng-commit `src/output.css`.
 - [ ] Semua output memakai `e()`; uang `rupiah()`, waktu `tgl()`, durasi `durasi()`.
 
 ### 4.3 Fungsional
@@ -162,7 +163,7 @@ php -l komputer/tambah.php
 grep -rnE 'mysqli_query\(.*\$_(GET|POST)' --include=*.php .
 
 # URL absolut atau CDN (harusnya kosong)
-grep -rnE 'https?://' --include=*.php --include=*.css .
+grep -rnE 'https?://' --include=*.php --include=*.css --exclude=output.css --exclude-dir=node_modules .
 
 # Output tanpa e() (periksa satu per satu; angka hasil hitungan boleh)
 grep -rnE '<\?= *\$' --include=*.php .

@@ -1,23 +1,17 @@
 <?php
+// Layout atas untuk semua halaman, kecuali struk (FR-UMM-01).
+// Variabel yang wajib disiapkan halaman sebelum require file ini:
+//   $base   awalan path relatif ('' untuk index.php, '../' untuk modul)
+//   $judul  judul halaman, tampil di <title> dan di bagian atas konten
+//   $menu   kunci menu aktif: dashboard, billing, komputer, pelanggan,
+//           paket, transaksi, laporan, pengaturan
 
+// Nama warnet diambil dari tabel pengaturan (fungsi di fungsi.php)
+$profil_warnet = ambil_pengaturan($koneksi);
+$nama_warnet   = $profil_warnet['nama_warnet'];
 
-// --- 1. Awalan path relatif ke akar aplikasi --------------------------------
-$akar_app   = str_replace('\\', '/', (string) realpath(__DIR__ . '/..'));
-$folder_ini = str_replace('\\', '/', (string) realpath(dirname($_SERVER['SCRIPT_FILENAME'])));
-$sisa_path  = trim(substr($folder_ini, strlen($akar_app)), '/');
-$ke_root    = ($sisa_path === '') ? '' : str_repeat('../', substr_count($sisa_path, '/') + 1);
-
-// --- 2. Nama warnet dari tabel pengaturan -----------------------------------
-// Sesuaikan dengan fungsi buatan Arkan. Jika belum ada, tampil "NEXUS".
-$nama_warnet = 'NEXUS';
-if (function_exists('get_pengaturan')) {
-    $nilai = get_pengaturan('nama_warnet');
-    if (!empty($nilai)) { $nama_warnet = $nilai; }
-} elseif (!empty($pengaturan['nama_warnet'])) {
-    $nama_warnet = $pengaturan['nama_warnet'];
-}
-
-// --- 3. Daftar menu (8 menu): kunci => [label, file tujuan, isi ikon SVG] ---
+// Daftar 8 menu sidebar: kunci => [label, file tujuan, ikon SVG]
+// Ikon berupa teks tetap (bukan input pengguna), jadi dicetak langsung.
 $daftar_menu = [
     'dashboard'  => ['Dashboard',  'index.php',            '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/>'],
     'billing'    => ['Billing',    'billing/index.php',    '<circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/>'],
@@ -28,44 +22,34 @@ $daftar_menu = [
     'laporan'    => ['Laporan',    'laporan/index.php',    '<line x1="5" y1="20" x2="5" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="19" y1="20" x2="19" y2="14"/>'],
     'pengaturan' => ['Pengaturan', 'pengaturan/index.php', '<line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="17" x2="20" y2="17"/><circle cx="9" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/>'],
 ];
-
-// --- 4. Penanda menu aktif ---------------------------------------------------
-if (empty($menu_aktif)) {
-    $folder_modul = ($sisa_path === '') ? '' : explode('/', $sisa_path)[0];
-    $menu_aktif   = isset($daftar_menu[$folder_modul]) ? $folder_modul : 'dashboard';
-}
-
-// --- 5. Judul halaman --------------------------------------------------------
-$judul_halaman = $judul_halaman ?? $daftar_menu[$menu_aktif][0];
-$e = function ($teks) { return htmlspecialchars((string) $teks, ENT_QUOTES, 'UTF-8'); };
 ?>
 <!DOCTYPE html>
 <html lang="id">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title><?= $e($judul_halaman) ?> - <?= $e($nama_warnet) ?></title>
-    <link rel="stylesheet" href="<?= $e($ke_root) ?>assets/style.css">
+    <title><?= e($judul) ?> – <?= e($nama_warnet) ?></title>
+    <!-- Tailwind (hasil build src/input.css) dimuat dulu, lalu style.css -->
+    <link rel="stylesheet" href="<?= $base ?>src/output.css">
+    <link rel="stylesheet" href="<?= $base ?>assets/style.css">
 </head>
 <body>
 <div class="app">
 
-    <aside class="sidebar" aria-label="Menu utama">
-        <a class="sidebar-brand" href="<?= $e($ke_root) ?>index.php">
-            <span class="brand-tanda" aria-hidden="true">N</span>
-            <span class="brand-nama"><?= $e($nama_warnet) ?>
+    <aside class="sidebar">
+        <a class="sidebar-brand" href="<?= $base ?>index.php">
+            <span class="brand-tanda">N</span>
+            <span class="brand-nama"><?= e($nama_warnet) ?>
                 <span class="brand-sub">Sistem billing warnet</span>
             </span>
         </a>
 
         <ul class="sidebar-nav">
-            <?php foreach ($daftar_menu as $kunci => $menu): ?>
+            <?php foreach ($daftar_menu as $kunci_menu => $isi_menu): ?>
                 <li>
-                    <a href="<?= $e($ke_root . $menu[1]) ?>"
-                       class="<?= $kunci === $menu_aktif ? 'aktif' : '' ?>"
-                       <?= $kunci === $menu_aktif ? 'aria-current="page"' : '' ?>>
-                        <svg class="ikon" viewBox="0 0 24 24" aria-hidden="true"><?= $menu[2] ?></svg>
-                        <span><?= $e($menu[0]) ?></span>
+                    <a href="<?= $base . $isi_menu[1] ?>" class="<?= $kunci_menu === $menu ? 'aktif' : '' ?>">
+                        <svg class="ikon" viewBox="0 0 24 24"><?= $isi_menu[2] ?></svg>
+                        <span><?= e($isi_menu[0]) ?></span>
                     </a>
                 </li>
             <?php endforeach; ?>
@@ -74,12 +58,9 @@ $e = function ($teks) { return htmlspecialchars((string) $teks, ENT_QUOTES, 'UTF
 
     <div class="app-body">
         <header class="topbar">
-            <h1 class="topbar-judul"><?= $e($judul_halaman) ?></h1>
-            <span class="topbar-info"><?= $e(date('d/m/Y')) ?></span>
+            <h1 class="topbar-judul"><?= e($judul) ?></h1>
+            <span class="topbar-info"><?= e(date('d/m/Y')) ?></span>
         </header>
 
         <main class="konten">
-            <?php
-            // Notifikasi hasil aksi sebelumnya; fungsi dibuat oleh backend (Arkan).
-            if (function_exists('tampil_flash')) { tampil_flash(); }
-            ?>
+            <?php tampil_flash(); // notifikasi hijau/merah hasil aksi sebelumnya (FR-UMM-02) ?>
