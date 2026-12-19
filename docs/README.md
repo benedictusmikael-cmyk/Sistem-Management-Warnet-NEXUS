@@ -44,7 +44,7 @@ Di PHP native, logika dan tampilan ada di file yang sama. Setiap file halaman di
 | Blok | Pemilik | Isi | Tidak boleh berisi |
 |------|---------|-----|--------------------|
 | **BACKEND** (atas file) | Backend pasangan | `require`, proses POST, validasi, query, `set_flash`, `redirect`, dan **kontrak data**: komentar daftar variabel yang disiapkan untuk tampilan | HTML, CSS |
-| **FRONTEND** (bawah file) | Frontend pasangan | HTML, `foreach`/`if` untuk tampilan, `e()`, `rupiah()`, `tgl()`, `durasi()`, class dari `style.css` | Query, `$_POST`, validasi, perhitungan |
+| **FRONTEND** (bawah file) | Frontend pasangan | HTML, `foreach`/`if` untuk tampilan, `e()`, `rupiah()`, `tgl()`, `durasi()`, class dari `style.css` atau utility Tailwind | Query, `$_POST`, validasi, perhitungan |
 
 Urutan kerja per halaman:
 
@@ -122,6 +122,7 @@ Billing dan Transaksi bergantung pada Komputer, Paket, dan Pelanggan. Selama mod
 - Merge ke `main` hanya jika modul lolos Definition of Done.
 - `koneksi.php` **tetap di-commit** (user `root`, tanpa password, sama seperti XAMPP bawaan) agar ZIP yang dikumpulkan langsung bisa jalan.
 - Setelah `database.sql` berubah, semua anggota import ulang database-nya.
+- Tailwind CSS: setelah clone, jalankan `npm install` sekali. Saat mengubah tampilan, jalankan `npm run watch:css` (atau `npm run build:css` sebelum commit), lalu commit `src/output.css` juga. `node_modules/` tidak di-commit (sudah di `.gitignore`).
 
 ---
 
@@ -189,3 +190,5 @@ Dokumen ini gabungan dua rancangan. Rancangan awal disimpan utuh di [arsip/anali
 | Kolom `status` komputer (tersedia/dipakai/perbaikan) diubah oleh Billing | Kolom `kondisi` (Baik/Perbaikan), status Dipakai diturunkan dari transaksi Aktif | Diganti agar tidak bisa tidak sinkron |
 | Snapshot harga saat mulai | Snapshot harga saat mulai **dan** hasil hitungan saat stop | Ditambah |
 | Laporan per hari, per komputer, per paket | Ditambah rekap per metode bayar | Ditambah |
+| Nama database `db_warnet` | Nama database `warnet` (sama dengan database yang dibuat di phpMyAdmin) | Diganti nama |
+| Tanpa framework CSS (NFR-08) | Tailwind CSS v4 lewat npm untuk build; hasil `src/output.css` di-commit, tetap jalan offline | Ditambah (disepakati tim) |

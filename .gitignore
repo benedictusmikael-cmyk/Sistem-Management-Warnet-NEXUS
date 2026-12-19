@@ -1,0 +1,12 @@
+# Paket npm untuk Tailwind CSS (dipasang ulang dengan: npm install)
+node_modules/
+
+# Log npm
+npm-debug.log*
+
+# File sistem operasi dan editor
+Thumbs.db
+desktop.ini
+.DS_Store
+.vscode/
+.idea/

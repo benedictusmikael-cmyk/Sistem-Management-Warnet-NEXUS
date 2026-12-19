@@ -1,6 +1,6 @@
 # 02 — Perancangan Database
 
-Nama database: **`db_warnet`**
+Nama database: **`warnet`**
 Engine: **InnoDB** (wajib, agar foreign key dan transaction berlaku) · Charset: **utf8mb4** · Collation: **utf8mb4_general_ci**
 
 Semua nominal uang memakai **`INT UNSIGNED` dalam Rupiah** (tanpa desimal). `FLOAT`/`DOUBLE` dilarang untuk uang karena bisa menghasilkan pembulatan yang tidak tepat.
@@ -296,5 +296,5 @@ Ketentuan:
 3. Data untuk test case harus ada:
    - **Hapus ditolak:** komputer yang punya riwayat transaksi, paket yang sudah dipakai, pelanggan yang sedang punya sesi Aktif.
    - **Hapus berhasil:** minimal 1 komputer (misalnya `PC-07`), 1 pelanggan, dan 1 paket (misalnya Paket Malam 8 Jam) yang **sama sekali tidak punya** transaksi.
-4. Urutan di file: `DROP DATABASE IF EXISTS db_warnet` → `CREATE DATABASE db_warnet` → `USE db_warnet` → `CREATE TABLE` (master dulu, `transaksi` terakhir) → `INSERT`. Dengan `DROP` di awal, import ulang lewat phpMyAdmin selalu menghasilkan database yang bersih.
+4. Urutan di file: `DROP DATABASE IF EXISTS warnet` → `CREATE DATABASE warnet` → `USE warnet` → `CREATE TABLE` (master dulu, `transaksi` terakhir) → `INSERT`. Dengan `DROP` di awal, import ulang lewat phpMyAdmin selalu menghasilkan database yang bersih.
 5. Sesi Aktif di sample data dihitung dari waktu impor. Jika database diimpor jauh sebelum presentasi, sesi "hampir habis" sudah lewat berjam-jam dan tagihannya membengkak. **Impor ulang `database.sql` sesaat sebelum demo.**

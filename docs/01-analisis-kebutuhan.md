@@ -222,7 +222,7 @@ Penjelasan baris 5: lebih 12 menit → dibulatkan ke 15 menit → `15 × 6.000 /
 | NFR-05 | Versi | Kompatibel PHP 8.0+ dan MariaDB 10.4+ / MySQL 8.0+. |
 | NFR-06 | Zona waktu | `koneksi.php` mengatur `date_default_timezone_set('Asia/Jakarta')` dan `SET time_zone = '+07:00'` pada koneksi. |
 | NFR-07 | Karakter | Database, tabel, dan koneksi memakai `utf8mb4`. |
-| NFR-08 | Tanpa dependensi luar | Tidak memakai framework, CDN, atau library eksternal, sehingga aplikasi bisa jalan offline saat demo. |
+| NFR-08 | Tanpa dependensi luar | Tidak memakai framework PHP, Composer, CDN, atau library eksternal saat aplikasi berjalan, sehingga aplikasi bisa jalan offline saat demo. Pengecualian yang disepakati tim: **Tailwind CSS** dipasang lewat npm hanya untuk *build*; hasil build `src/output.css` ikut di-commit, sehingga aplikasi tetap jalan tanpa Node.js dan tanpa internet. |
 | NFR-09 | JavaScript minimal | Frontend HTML + CSS. JavaScript hanya untuk timer (`assets/timer.js`), konfirmasi hapus (`confirm()`), dan tombol cetak (`window.print()`). |
 | NFR-10 | Error database | Pesan error mentah MySQL tidak boleh tampil ke pengguna. Tangkap error, lalu tampilkan notifikasi umum *"Terjadi kesalahan pada database. Silakan coba lagi."* |
 | NFR-11 | Kegunaan | Setiap aksi CRUD memberi notifikasi berhasil/gagal. Form yang gagal validasi menampilkan kembali isian pengguna beserta pesan kesalahannya. |

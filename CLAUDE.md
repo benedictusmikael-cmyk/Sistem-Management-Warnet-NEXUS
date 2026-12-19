@@ -14,7 +14,8 @@ Jika permintaan pengguna bertentangan dengan dokumen, **berhenti dan tanyakan**.
 
 ## Aturan keras
 
-- PHP native dengan `mysqli` gaya prosedural (`mysqli_prepare`, `mysqli_stmt_bind_param`, ...). Tanpa framework, Composer, class, CDN, atau library dari internet.
+- PHP native dengan `mysqli` gaya prosedural (`mysqli_prepare`, `mysqli_stmt_bind_param`, ...). Tanpa framework PHP, Composer, class, CDN, atau library dari internet.
+- Pengecualian (disepakati tim, NFR-08): **Tailwind CSS v4** lewat npm, hanya untuk build. Sumber `src/input.css` (tanpa preflight), hasil `src/output.css` di-commit dan dimuat sebelum `assets/style.css`. Setelah menambah class Tailwind, jalankan `npm run build:css`. Dilarang memakai CDN Tailwind.
 - Kompatibel **PHP 8.0** dan **MariaDB 10.4**. Jangan pakai fitur PHP 8.1+ (`enum`, `readonly`, `never`, `new` di parameter default, first-class callable `foo(...)`).
 - JavaScript hanya di `assets/timer.js`, `onsubmit="return confirm(...)"`, dan `window.print()`.
 - Semua query yang memakai input pengguna memakai prepared statement. Semua output ke HTML lewat `e()`.

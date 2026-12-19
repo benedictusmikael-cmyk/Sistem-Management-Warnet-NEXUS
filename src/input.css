@@ -1,0 +1,14 @@
+/* Sumber Tailwind CSS. Hasil build: src/output.css (ikut di-commit).
+   Build sekali : npm run build:css
+   Build otomatis saat menyimpan file: npm run watch:css
+
+   Preflight (reset CSS bawaan Tailwind) sengaja TIDAK dipakai supaya
+   tampilan dari assets/style.css tidak berubah. Yang dipakai hanya
+   theme (warna, ukuran, jarak) dan utilities (class seperti flex, gap-4). */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+
+/* File yang dipindai untuk mencari class Tailwind */
+@source "../**/*.php";
+@source "../assets/timer.js";

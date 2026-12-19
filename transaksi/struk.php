@@ -3,9 +3,36 @@
 $base = '../';
 require $base . 'koneksi.php';
 
-// TODO (Shamas): Validasi id transaksi Selesai (FR-TRX-05), ambil detail transaksi (JOIN komputer,
-// paket, LEFT JOIN pelanggan) dan profil warnet dari ambil_pengaturan($koneksi).
+// FR-TRX-05: struk hanya untuk transaksi Selesai.
 // Halaman struk tidak memakai layout/header.php maupun layout/footer.php (FR-UMM-01).
+$id = trim($_GET['id'] ?? '');
+
+$transaksi = null;
+if (ctype_digit($id)) {
+    $stmt = mysqli_prepare($koneksi,
+        "SELECT t.id_transaksi, k.kode_komputer, k.tipe AS tipe_komputer,
+                COALESCE(pl.nama, 'Umum') AS nama_pelanggan,
+                p.nama_paket, p.jenis AS jenis_paket,
+                t.harga_paket, t.durasi_paket_menit, t.tarif_lebih,
+                t.waktu_mulai, t.waktu_selesai, t.durasi_menit, t.menit_tagih,
+                t.biaya_tambahan, t.subtotal, t.diskon, t.total, t.metode_bayar
+         FROM transaksi t
+         JOIN komputer k        ON k.id_komputer   = t.id_komputer
+         JOIN paket p           ON p.id_paket      = t.id_paket
+         LEFT JOIN pelanggan pl ON pl.id_pelanggan = t.id_pelanggan
+         WHERE t.id_transaksi = ? AND t.status = 'Selesai'");
+    mysqli_stmt_bind_param($stmt, 'i', $id);
+    mysqli_stmt_execute($stmt);
+    $transaksi = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+}
+
+if (!$transaksi) {
+    set_flash('gagal', 'Data tidak ditemukan.');
+    redirect('index.php');
+}
+
+// Profil warnet untuk kepala struk
+$pengaturan = ambil_pengaturan($koneksi);
 
 // KONTRAK DATA untuk frontend:
 //   $pengaturan array baris tabel pengaturan:
@@ -33,34 +60,6 @@ require $base . 'koneksi.php';
 //               - total              (int)
 //               - metode_bayar       (string, 'Tunai'|'QRIS'|'Transfer')
 
-$pengaturan = [ // DUMMY
-    'nama_warnet' => 'NEXUS Net Gaming',
-    'alamat'      => 'Jl. Merdeka No. 12, Jakarta',
-    'no_telepon'  => '0215551234',
-    'pesan_struk' => 'Terima kasih, selamat bermain lagi!',
-];
-
-$transaksi = [ // DUMMY
-    'id_transaksi'       => 12,
-    'kode_komputer'      => 'PC-03',
-    'tipe_komputer'      => 'Reguler',
-    'nama_pelanggan'     => 'Umum',
-    'nama_paket'         => 'Paket Reguler 3 Jam',
-    'jenis_paket'        => 'Paket',
-    'harga_paket'        => 15000,
-    'durasi_paket_menit' => 180,
-    'tarif_lebih'        => 6000,
-    'waktu_mulai'        => '2026-12-17 11:18:00',
-    'waktu_selesai'      => '2026-12-17 14:30:00',
-    'durasi_menit'       => 192,
-    'menit_tagih'        => 195,
-    'biaya_tambahan'     => 1500,
-    'subtotal'           => 16500,
-    'diskon'             => 0,
-    'total'              => 16500,
-    'metode_bayar'       => 'QRIS',
-];
-
 $nomor_trx = no_transaksi($transaksi['id_transaksi']);
 $judul     = 'Struk ' . $nomor_trx;
 // ================= FRONTEND =================
@@ -69,124 +68,71 @@ $judul     = 'Struk ' . $nomor_trx;
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><?= e($judul . ' – ' . $pengaturan['nama_warnet']) ?></title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title><?= e($judul) ?> – <?= e($pengaturan['nama_warnet']) ?></title>
+    <!-- Tailwind (hasil build src/input.css) dimuat dulu, lalu style.css -->
+    <link rel="stylesheet" href="<?= $base ?>src/output.css">
     <link rel="stylesheet" href="<?= $base ?>assets/style.css">
 </head>
+<!-- Struk tanpa sidebar, lebar ±80 mm (FR-TRX-05). Saat dicetak hanya kotak .struk yang tampil. -->
 <body class="halaman-struk">
 
-    <div class="struk-notifikasi tanpa-cetak">
+    <div class="struk-flash no-print">
         <?php tampil_flash(); ?>
     </div>
 
     <div class="struk">
-        <div class="struk-header">
-            <h1 class="struk-nama"><?= e($pengaturan['nama_warnet']) ?></h1>
-            <p class="struk-alamat"><?= e($pengaturan['alamat']) ?></p>
-            <p class="struk-telepon">Telp: <?= e($pengaturan['no_telepon']) ?></p>
-        </div>
+        <h1><?= e($pengaturan['nama_warnet']) ?></h1>
+        <p class="tengah kecil"><?= e($pengaturan['alamat']) ?></p>
+        <p class="tengah kecil">Telp. <?= e($pengaturan['no_telepon']) ?></p>
 
-        <hr class="struk-garis">
+        <div class="garis"></div>
+        <div class="struk-baris"><span>No.</span><span><?= e($nomor_trx) ?></span></div>
+        <div class="struk-baris"><span>Komputer</span><span><?= e($transaksi['kode_komputer'] . ' (' . $transaksi['tipe_komputer'] . ')') ?></span></div>
+        <div class="struk-baris"><span>Pelanggan</span><span><?= e($transaksi['nama_pelanggan']) ?></span></div>
+        <div class="struk-baris"><span>Paket</span><span><?= e($transaksi['nama_paket']) ?></span></div>
+        <div class="struk-baris"><span>Mulai</span><span><?= e(tgl($transaksi['waktu_mulai'])) ?></span></div>
+        <div class="struk-baris"><span>Selesai</span><span><?= e(tgl($transaksi['waktu_selesai'])) ?></span></div>
+        <div class="struk-baris"><span>Durasi</span><span><?= e(durasi($transaksi['durasi_menit'])) ?></span></div>
 
-        <table class="struk-tabel">
-            <tbody>
-                <tr>
-                    <td>No. Transaksi</td>
-                    <td class="teks-kanan"><?= e($nomor_trx) ?></td>
-                </tr>
-                <tr>
-                    <td>Komputer</td>
-                    <td class="teks-kanan"><?= e($transaksi['kode_komputer'] . ' (' . $transaksi['tipe_komputer'] . ')') ?></td>
-                </tr>
-                <tr>
-                    <td>Pelanggan</td>
-                    <td class="teks-kanan"><?= e($transaksi['nama_pelanggan']) ?></td>
-                </tr>
-                <tr>
-                    <td>Paket</td>
-                    <td class="teks-kanan"><?= e($transaksi['nama_paket']) ?></td>
-                </tr>
-                <tr>
-                    <td>Mulai</td>
-                    <td class="teks-kanan"><?= e(tgl($transaksi['waktu_mulai'])) ?></td>
-                </tr>
-                <tr>
-                    <td>Selesai</td>
-                    <td class="teks-kanan"><?= e(tgl($transaksi['waktu_selesai'])) ?></td>
-                </tr>
-                <tr>
-                    <td>Durasi</td>
-                    <td class="teks-kanan"><?= e(durasi($transaksi['durasi_menit'])) ?></td>
-                </tr>
-            </tbody>
-        </table>
+        <div class="garis"></div>
+        <?php if ($transaksi['jenis_paket'] === 'Per Jam'): ?>
+            <!-- Per Jam: menit ditagih × tarif -->
+            <div class="struk-baris">
+                <span><?= e($transaksi['menit_tagih']) ?> mnt × <?= e(rupiah($transaksi['harga_paket'])) ?>/jam</span>
+                <span><?= e(rupiah($transaksi['subtotal'])) ?></span>
+            </div>
+        <?php else: ?>
+            <!-- Paket: harga paket + kelebihan waktu -->
+            <div class="struk-baris">
+                <span>Harga paket (<?= e(durasi($transaksi['durasi_paket_menit'])) ?>)</span>
+                <span><?= e(rupiah($transaksi['harga_paket'])) ?></span>
+            </div>
+            <?php if ($transaksi['biaya_tambahan'] > 0): ?>
+                <div class="struk-baris">
+                    <span>Kelebihan waktu (<?= e(rupiah($transaksi['tarif_lebih'])) ?>/jam)</span>
+                    <span><?= e(rupiah($transaksi['biaya_tambahan'])) ?></span>
+                </div>
+            <?php endif; ?>
+        <?php endif; ?>
 
-        <hr class="struk-garis">
-
-        <table class="struk-tabel">
-            <tbody>
-                <?php if ($transaksi['jenis_paket'] === 'Per Jam'): ?>
-                    <tr>
-                        <td>
-                            Pemakaian<br>
-                            <span class="struk-sub"><?= e((string) $transaksi['menit_tagih']) ?> mnt &times; <?= e(rupiah($transaksi['harga_paket'])) ?>/jam</span>
-                        </td>
-                        <td class="teks-kanan"><?= e(rupiah($transaksi['subtotal'])) ?></td>
-                    </tr>
-                <?php else: ?>
-                    <tr>
-                        <td>
-                            Harga Paket<br>
-                            <span class="struk-sub"><?= e(durasi($transaksi['durasi_paket_menit'])) ?></span>
-                        </td>
-                        <td class="teks-kanan"><?= e(rupiah($transaksi['harga_paket'])) ?></td>
-                    </tr>
-                    <?php if ($transaksi['biaya_tambahan'] > 0): ?>
-                        <tr>
-                            <td>
-                                Kelebihan Waktu
-                                <?php if ($transaksi['tarif_lebih'] !== null): ?>
-                                    <br><span class="struk-sub">Tarif <?= e(rupiah($transaksi['tarif_lebih'])) ?>/jam</span>
-                                <?php endif; ?>
-                            </td>
-                            <td class="teks-kanan"><?= e(rupiah($transaksi['biaya_tambahan'])) ?></td>
-                        </tr>
-                    <?php endif; ?>
-                <?php endif; ?>
-
-                <tr>
-                    <td>Subtotal</td>
-                    <td class="teks-kanan"><?= e(rupiah($transaksi['subtotal'])) ?></td>
-                </tr>
-
-                <?php if ($transaksi['diskon'] > 0): ?>
-                    <tr>
-                        <td>Diskon Member</td>
-                        <td class="teks-kanan">- <?= e(rupiah($transaksi['diskon'])) ?></td>
-                    </tr>
-                <?php endif; ?>
-
-                <tr class="struk-total">
-                    <td><strong>TOTAL</strong></td>
-                    <td class="teks-kanan"><strong><?= e(rupiah($transaksi['total'])) ?></strong></td>
-                </tr>
-                <tr>
-                    <td>Metode Bayar</td>
-                    <td class="teks-kanan"><?= e($transaksi['metode_bayar']) ?></td>
-                </tr>
-            </tbody>
-        </table>
+        <div class="garis"></div>
+        <div class="struk-baris"><span>Subtotal</span><span><?= e(rupiah($transaksi['subtotal'])) ?></span></div>
+        <?php if ($transaksi['diskon'] > 0): ?>
+            <div class="struk-baris"><span>Diskon member</span><span>- <?= e(rupiah($transaksi['diskon'])) ?></span></div>
+        <?php endif; ?>
+        <div class="struk-baris total"><span>TOTAL</span><span><?= e(rupiah($transaksi['total'])) ?></span></div>
+        <div class="struk-baris"><span>Bayar</span><span><?= e($transaksi['metode_bayar']) ?></span></div>
 
         <?php if (!empty($pengaturan['pesan_struk'])): ?>
-            <hr class="struk-garis">
-            <p class="struk-pesan"><?= e($pengaturan['pesan_struk']) ?></p>
+            <div class="garis"></div>
+            <p class="tengah"><?= e($pengaturan['pesan_struk']) ?></p>
         <?php endif; ?>
     </div>
 
-    <div class="struk-aksi tanpa-cetak">
-        <button type="button" class="tombol tombol-utama" onclick="window.print()">Cetak</button>
-        <a href="<?= $base ?>transaksi/index.php" class="tombol tombol-sekunder">Kembali ke Transaksi</a>
-        <a href="<?= $base ?>billing/index.php" class="tombol tombol-sekunder">Kembali ke Billing</a>
+    <div class="struk-aksi no-print">
+        <button type="button" class="btn btn-utama" onclick="window.print()">Cetak</button>
+        <a href="<?= $base ?>transaksi/index.php" class="btn">Kembali</a>
     </div>
 
 </body>

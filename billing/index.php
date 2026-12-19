@@ -3,9 +3,55 @@
 $base = '../';
 require $base . 'koneksi.php';
 
-// TODO (Shamas): Ganti blok // DUMMY di bawah dengan query sesi Aktif (FR-BIL-01, FR-BIL-02).
-// Urutkan berdasarkan kode_komputer A-Z.
-// Hitung detik_berjalan lewat TIMESTAMPDIFF(SECOND, t.waktu_mulai, NOW()) di MySQL.
+// FR-BIL-01: daftar sesi Aktif, urut kode komputer.
+// FR-BIL-02 / BR-11: detik berjalan dihitung MySQL (jam server), bukan jam browser.
+$sql = "SELECT t.id_transaksi, k.kode_komputer, k.tipe AS tipe_komputer,
+               COALESCE(pl.nama, 'Umum') AS nama_pelanggan,
+               p.nama_paket, p.jenis AS jenis_paket,
+               t.waktu_mulai, t.durasi_paket_menit,
+               TIMESTAMPDIFF(SECOND, t.waktu_mulai, NOW()) AS detik_berjalan
+        FROM transaksi t
+        JOIN komputer k        ON k.id_komputer   = t.id_komputer
+        JOIN paket p           ON p.id_paket      = t.id_paket
+        LEFT JOIN pelanggan pl ON pl.id_pelanggan = t.id_pelanggan
+        WHERE t.status = 'Aktif'
+        ORDER BY k.kode_komputer";
+$hasil = mysqli_query($koneksi, $sql);
+
+$daftar_sesi = [];
+if (!$hasil) {
+    set_flash('gagal', 'Terjadi kesalahan pada database. Silakan coba lagi.'); // NFR-10
+} else {
+    while ($baris = mysqli_fetch_assoc($hasil)) {
+        $detik = (int) $baris['detik_berjalan'];
+
+        // Nilai awal timer ditulis PHP supaya tetap terbaca tanpa JavaScript (kontrak timer docs/03)
+        $baris['detik_berjalan'] = $detik;
+        $baris['teks_berjalan']  = sprintf('%02d:%02d:%02d', intdiv($detik, 3600), intdiv($detik % 3600, 60), $detik % 60);
+        $baris['batas_detik']    = null;
+        $baris['teks_sisa']      = '-';
+        $baris['kelas_timer']    = '';
+
+        // Sisa waktu hanya untuk jenis Paket. Sesi tidak berhenti otomatis (K-05).
+        if ($baris['jenis_paket'] === 'Paket') {
+            $batas = (int) $baris['durasi_paket_menit'] * 60;
+            $sisa  = $batas - $detik;
+            $baris['batas_detik'] = $batas;
+
+            if ($sisa < 0) {
+                $lebih = -$sisa;
+                $baris['teks_sisa']   = 'Habis +' . sprintf('%02d:%02d', intdiv($lebih, 60), $lebih % 60);
+                $baris['kelas_timer'] = 'timer-habis';
+            } else {
+                $baris['teks_sisa'] = sprintf('%02d:%02d:%02d', intdiv($sisa, 3600), intdiv($sisa % 3600, 60), $sisa % 60);
+                if ($sisa <= 300) {
+                    $baris['kelas_timer'] = 'timer-hampir'; // sisa ≤ 5 menit
+                }
+            }
+        }
+        $daftar_sesi[] = $baris;
+    }
+}
 
 // KONTRAK DATA untuk frontend:
 //   $daftar_sesi  array baris sesi aktif, masing-masing berisi:
@@ -22,66 +68,24 @@ require $base . 'koneksi.php';
 //                 - teks_sisa      (string, format awal 'HH:MM:SS' / 'Habis +MM:SS' / '-' untuk Per Jam)
 //                 - kelas_timer    (string, '' | 'timer-hampir' | 'timer-habis')
 
-$daftar_sesi = [ // DUMMY
-    [
-        'id_transaksi'   => 31,
-        'kode_komputer'  => 'PC-01',
-        'tipe_komputer'  => 'Reguler',
-        'nama_pelanggan' => 'Umum',
-        'nama_paket'     => 'Reguler Per Jam',
-        'jenis_paket'    => 'Per Jam',
-        'waktu_mulai'    => '2026-12-17 13:50:00',
-        'detik_berjalan' => 2400,
-        'batas_detik'    => null,
-        'teks_berjalan'  => '00:40:00',
-        'teks_sisa'      => '-',
-        'kelas_timer'    => '',
-    ],
-    [
-        'id_transaksi'   => 32,
-        'kode_komputer'  => 'PC-02',
-        'tipe_komputer'  => 'Reguler',
-        'nama_pelanggan' => 'Budi Santoso',
-        'nama_paket'     => 'Paket Reguler 3 Jam',
-        'jenis_paket'    => 'Paket',
-        'waktu_mulai'    => '2026-12-17 11:35:00',
-        'detik_berjalan' => 10500,
-        'batas_detik'    => 10800,
-        'teks_berjalan'  => '02:55:00',
-        'teks_sisa'      => '00:05:00',
-        'kelas_timer'    => 'timer-hampir',
-    ],
-    [
-        'id_transaksi'   => 33,
-        'kode_komputer'  => 'PC-09',
-        'tipe_komputer'  => 'VIP',
-        'nama_pelanggan' => 'Siti Aminah',
-        'nama_paket'     => 'Paket VIP 3 Jam',
-        'jenis_paket'    => 'Paket',
-        'waktu_mulai'    => '2026-12-17 13:00:00',
-        'detik_berjalan' => 5400,
-        'batas_detik'    => 10800,
-        'teks_berjalan'  => '01:30:00',
-        'teks_sisa'      => '01:30:00',
-        'kelas_timer'    => '',
-    ],
-];
-
 $judul = 'Billing — Sesi Aktif';
 $menu  = 'billing';
 require $base . 'layout/header.php';
 // ================= FRONTEND =================
 ?>
 
-<div class="halaman-header">
-    <h1>Billing — Sesi Aktif</h1>
-    <a href="<?= $base ?>billing/mulai.php" class="tombol tombol-utama">Mulai Sesi</a>
+<div class="halaman-kepala">
+    <div>
+        <h2>Sesi yang sedang berjalan</h2>
+        <p>Timer bertambah otomatis. Baris kuning: sisa paket ≤ 5 menit, baris merah: paket sudah habis.</p>
+    </div>
+    <a href="<?= $base ?>billing/mulai.php" class="btn btn-utama">Mulai Sesi</a>
 </div>
 
 <?php if (empty($daftar_sesi)): ?>
-    <div class="kotak-kosong">
+    <div class="kosong">
         <p>Tidak ada sesi aktif.</p>
-        <a href="<?= $base ?>billing/mulai.php" class="tombol tombol-utama">Mulai Sesi</a>
+        <a href="<?= $base ?>billing/mulai.php" class="btn btn-utama">Mulai Sesi</a>
     </div>
 <?php else: ?>
     <div class="tabel-bungkus">
@@ -95,38 +99,30 @@ require $base . 'layout/header.php';
                     <th>Waktu Mulai</th>
                     <th>Durasi Berjalan</th>
                     <th>Sisa Waktu</th>
-                    <th>Aksi</th>
+                    <th class="aksi">Aksi</th>
                 </tr>
             </thead>
             <tbody>
                 <?php $no = 1; ?>
                 <?php foreach ($daftar_sesi as $sesi): ?>
-                    <?php
-                    $kelas_baris = 'sesi';
-                    if (!empty($sesi['kelas_timer'])) {
-                        $kelas_baris .= ' ' . $sesi['kelas_timer'];
-                    }
-                    ?>
-                    <tr class="<?= e($kelas_baris) ?>"
-                        data-detik="<?= e((string) $sesi['detik_berjalan']) ?>"
-                        <?php if ($sesi['jenis_paket'] === 'Paket' && $sesi['batas_detik'] !== null): ?>
-                            data-batas="<?= e((string) $sesi['batas_detik']) ?>"
+                    <!-- Kontrak timer (FR-BIL-02): data-detik dari server, data-batas hanya untuk jenis Paket -->
+                    <tr class="sesi <?= e($sesi['kelas_timer']) ?>"
+                        data-detik="<?= e($sesi['detik_berjalan']) ?>"
+                        <?php if ($sesi['batas_detik'] !== null): ?>
+                            data-batas="<?= e($sesi['batas_detik']) ?>"
                         <?php endif; ?>>
                         <td><?= $no++ ?></td>
                         <td>
                             <strong><?= e($sesi['kode_komputer']) ?></strong>
-                            <span class="badge badge-<?= e(strtolower($sesi['tipe_komputer'])) ?>">
-                                <?= e($sesi['tipe_komputer']) ?>
-                            </span>
+                            <span class="badge badge-<?= e(strtolower($sesi['tipe_komputer'])) ?>"><?= e($sesi['tipe_komputer']) ?></span>
                         </td>
                         <td><?= e($sesi['nama_pelanggan']) ?></td>
                         <td><?= e($sesi['nama_paket']) ?></td>
                         <td><?= e(tgl($sesi['waktu_mulai'])) ?></td>
-                        <td class="timer-berjalan"><?= e($sesi['teks_berjalan']) ?></td>
-                        <td class="timer-sisa"><?= e($sesi['teks_sisa']) ?></td>
-                        <td class="kolom-aksi">
-                            <a href="<?= $base ?>billing/stop.php?id=<?= e((string) $sesi['id_transaksi']) ?>"
-                               class="tombol tombol-bahaya tombol-kecil">Stop</a>
+                        <td class="timer timer-berjalan"><?= e($sesi['teks_berjalan']) ?></td>
+                        <td class="timer timer-sisa"><?= e($sesi['teks_sisa']) ?></td>
+                        <td class="aksi">
+                            <a href="<?= $base ?>billing/stop.php?id=<?= e($sesi['id_transaksi']) ?>" class="btn btn-bahaya btn-kecil">Stop</a>
                         </td>
                     </tr>
                 <?php endforeach; ?>

@@ -104,7 +104,7 @@ Aturan blok:
 | FR-UMM-04 | **Tabel data.** | Setiap tabel punya kolom **No** (nomor urut tampilan 1, 2, 3, bukan ID) dan kolom **Aksi** di akhir. Jika data kosong tampil *"Belum ada data."* Jika search tidak menemukan hasil tampil *"Data dengan kata kunci "cari" tidak ditemukan."* Nilai kosong/NULL ditampilkan `-`. |
 | FR-UMM-05 | **Search standar.** | Kotak search memakai `GET ?cari=`. Nilai yang diketik tetap terisi setelah mencari. Ada tombol **Reset** ke daftar penuh. Pencocokan memakai `LIKE '%cari%'` (tidak peka huruf besar/kecil) pada kolom yang ditentukan per modul. Di atas tabel tampil *"Ditemukan N data."* saat search/filter aktif. |
 | FR-UMM-06 | **Validasi input.** | Semua aturan di tabel validasi modul dicek di PHP. Data tidak tersimpan jika satu saja gagal. |
-| FR-UMM-07 | **Koneksi database.** | `koneksi.php` terhubung ke `db_warnet` di `localhost` dengan user `root` tanpa password, charset `utf8mb4`, timezone WIB (NFR-06). Jika koneksi gagal, halaman menampilkan *"Koneksi database gagal. Pastikan MySQL di XAMPP sudah berjalan dan database db_warnet sudah diimpor."* lalu berhenti, bukan layar putih. |
+| FR-UMM-07 | **Koneksi database.** | `koneksi.php` terhubung ke `warnet` di `localhost` dengan user `root` tanpa password, charset `utf8mb4`, timezone WIB (NFR-06). Jika koneksi gagal, halaman menampilkan *"Koneksi database gagal. Pastikan MySQL di XAMPP sudah berjalan dan database warnet sudah diimpor."* lalu berhenti, bukan layar putih. |
 
 ---
 

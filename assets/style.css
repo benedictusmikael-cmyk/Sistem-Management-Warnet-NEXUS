@@ -119,6 +119,8 @@ img, svg { max-width: 100%; }
 .statistik .label { font-size: .85rem; color: var(--teks-redup); font-weight: 500; }
 .statistik .nilai { font-size: 2.3rem; font-weight: 800; line-height: 1.15; letter-spacing: -.02em; font-variant-numeric: tabular-nums; margin: .15rem 0; }
 .statistik .catatan { font-size: .78rem; color: var(--teks-redup); }
+.statistik .nilai.sedang { font-size: 1.5rem; }   /* angka panjang: rupiah, durasi */
+.jarak-atas { margin-top: 1.25rem; }
 .statistik .naik { color: var(--hijau); font-weight: 600; }
 .statistik .turun { color: var(--merah); font-weight: 600; }
 .statistik::after { content: ""; position: absolute; top: .9rem; right: .9rem; width: 26px; height: 26px; border-radius: 9px; background: var(--abu-lembut); }
@@ -165,6 +167,17 @@ textarea.input { min-height: 90px; resize: vertical; }
 .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem 1.25rem; }
 .form-grid .penuh { grid-column: 1 / -1; }
 .form-aksi { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1.25rem; padding-top: 1.1rem; border-top: 1px solid var(--garis); }
+.bilah-alat label { font-size: .82rem; font-weight: 600; color: var(--teks-redup); }
+
+/* Pilihan radio sejajar, contoh metode bayar */
+.pilihan-radio { display: flex; flex-wrap: wrap; gap: .5rem; }
+.pilihan-radio label { display: inline-flex; align-items: center; gap: .4rem; padding: .45rem 1rem; border-radius: 999px; background: var(--abu-kartu); font-weight: 600; cursor: pointer; }
+
+/* Tabel rincian dua kolom (label : nilai), contoh konfirmasi stop dan detail */
+.tabel-detail { width: 100%; border-collapse: collapse; margin-bottom: 1.25rem; }
+.tabel-detail th, .tabel-detail td { padding: .55rem 0; border-bottom: 1px solid var(--garis); text-align: left; vertical-align: top; }
+.tabel-detail th { width: 38%; font-weight: 500; color: var(--teks-redup); }
+.tabel-detail tr.total th, .tabel-detail tr.total td { font-size: 1.1rem; font-weight: 800; color: var(--teks); border-bottom: 0; }
 
 .info-kotak { padding: .8rem 1rem; border-radius: var(--radius-kecil); background: var(--biru-lembut); color: #1d4a97; font-size: .9rem; margin-bottom: 1rem; }
 .info-kotak.peringatan { background: var(--kuning-lembut); color: #7a4f04; }
@@ -189,6 +202,11 @@ textarea.input { min-height: 90px; resize: vertical; }
 .badge-nonaktif  { background: var(--abu-lembut);   color: var(--abu); }
 .badge-selesai   { background: var(--hijau-lembut); color: var(--hijau); }
 
+/* Badge label biasa (tanpa titik): tipe komputer, member, metode bayar */
+.badge { display: inline-block; padding: .15rem .65rem; border-radius: 999px; font-size: .76rem; font-weight: 700; white-space: nowrap; background: var(--abu-lembut); color: var(--abu); }
+.badge-vip    { background: var(--aksen-lembut); color: var(--aksen-gelap); }
+.badge-member { background: var(--hijau-lembut); color: var(--hijau); }
+
 /* 10. Notifikasi (tampil_flash) -------------------------------------------
    Keluaran tampil_flash() yang diharapkan:
    <div class="flash flash-sukses" role="alert">pesan</div>
@@ -209,13 +227,18 @@ tr.timer-habis td { background: var(--merah-lembut) !important; }
 @keyframes kedip { 50% { opacity: .45; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 
-/* 12. Struk ±80 mm -------------------------------------------------------- */
+/* 12. Struk ±80 mm (transaksi/struk.php, tanpa sidebar) -------------------- */
+body.halaman-struk { background: var(--abu-kartu); padding: 1.5rem 1rem; }
+.struk-aksi { display: flex; flex-wrap: wrap; justify-content: center; gap: .6rem; margin: 1rem auto 0; }
+.struk-flash { width: 80mm; max-width: 100%; margin: 0 auto; }
 .struk { width: 80mm; max-width: 100%; margin: 0 auto; padding: 6mm 4mm; background: #fff; color: #000; font-family: "Courier New", Courier, monospace; font-size: 12px; line-height: 1.4; border: 1px dashed var(--garis); page: struk; }
 .struk h1, .struk h2 { font-size: 15px; text-align: center; margin: 0; color: #000; }
 .struk .tengah { text-align: center; }
 .struk .garis { border-top: 1px dashed #000; margin: 6px 0; }
 .struk-baris { display: flex; justify-content: space-between; gap: 8px; }
 .struk-baris.total { font-weight: 700; font-size: 13px; }
+.struk p { margin: 0; }
+.struk .kecil { font-size: 11px; }
 @page struk { size: 80mm auto; margin: 3mm; }
 
 /* 13. Layar sempit (di luar target ≥1280 px, tapi tetap terbaca) ---------- */
@@ -252,8 +275,7 @@ tr.timer-habis td { background: var(--merah-lembut) !important; }
   .batang > span { background: #555 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   a { color: inherit; text-decoration: none; }
 
-  /* Cetak struk: tombol [data-cetak-struk] menambah class ini ke <body> */
-  body.cetak-struk .topbar { display: none; }
-  body.cetak-struk .konten > *:not(.struk) { display: none !important; }
-  body.cetak-struk .struk { border: 0; width: 80mm; padding: 0; margin: 0; }
+  /* Cetak struk: hanya kotak .struk yang tercetak (FR-TRX-05) */
+  body.halaman-struk { background: #fff; padding: 0; }
+  body.halaman-struk .struk { border: 0; width: 80mm; padding: 0; margin: 0; }
 }
