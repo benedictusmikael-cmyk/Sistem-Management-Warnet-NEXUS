@@ -10,3 +10,6 @@ desktop.ini
 .DS_Store
 .vscode/
 .idea/
+
+# File presentasi (tidak ikut commit)
+presentasi/

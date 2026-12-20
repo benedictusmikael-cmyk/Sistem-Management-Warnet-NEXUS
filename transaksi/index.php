@@ -14,17 +14,16 @@ if (!in_array($metode, ['Tunai', 'QRIS', 'Transfer'], true)) {
     $metode = '';
 }
 
-// Validasi tanggal: format YYYY-MM-DD yang benar-benar ada di kalender (checkdate).
-// Jika tidak valid, filter tanggal diabaikan dan tampil notifikasi gagal.
+// Validasi tanggal: ubah teks ke tanggal lalu kembali ke teks.
+// Jika hasilnya sama, tanggal itu benar-benar ada (contoh '2026-02-30' jadi '2026-03-02', berarti tidak valid).
 $tanggal_valid = true;
-foreach ([$dari, $sampai] as $tanggal) {
-    if ($tanggal !== '') {
-        $bagian = explode('-', $tanggal);
-        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $tanggal) || !checkdate((int) $bagian[1], (int) $bagian[2], (int) $bagian[0])) {
-            $tanggal_valid = false;
-        }
-    }
+if ($dari !== '' && date('Y-m-d', strtotime($dari)) !== $dari) {
+    $tanggal_valid = false;
 }
+if ($sampai !== '' && date('Y-m-d', strtotime($sampai)) !== $sampai) {
+    $tanggal_valid = false;
+}
+
 if (!$tanggal_valid) {
     set_flash('gagal', 'Tanggal tidak valid.');
 } elseif ($dari !== '' && $sampai !== '' && $dari > $sampai) {
@@ -32,51 +31,38 @@ if (!$tanggal_valid) {
     set_flash('gagal', 'Tanggal awal tidak boleh setelah tanggal akhir.');
 }
 
-// ----- 2. Susun query 6.2 docs/02 sesuai filter yang diisi -----
+// Tanggal yang tidak valid tidak dipakai untuk menyaring (dikosongkan)
+$filter_dari   = $tanggal_valid ? $dari : '';
+$filter_sampai = $tanggal_valid ? $sampai : '';
+
+// No. transaksi bisa ditulis 'TRX-000012' atau '12': buang 'TRX-', lalu jika sisanya angka semua, pakai sebagai id.
+// Teks lain (contoh 'Budi' atau '3 Jam') menjadi 0, dan tidak ada transaksi dengan id 0.
+$angka_cari = str_ireplace('TRX-', '', $cari);
+$id_cari    = ctype_digit($angka_cari) ? (int) $angka_cari : 0;
+$like    = '%' . $cari . '%';
+
+// ----- 2. Query 6.2 docs/02 -----
+// Setiap filter ditulis "(? = '' OR kondisi)":
+// jika filter kosong, bagian kiri bernilai benar sehingga filter itu tidak menyaring apa pun.
 // BR-07: hanya transaksi Selesai
-$sql = "SELECT t.id_transaksi, t.waktu_selesai, t.durasi_menit, t.total, t.metode_bayar,
-               k.kode_komputer, p.nama_paket, COALESCE(pl.nama, 'Umum') AS nama_pelanggan
-        FROM transaksi t
-        JOIN komputer k        ON k.id_komputer   = t.id_komputer
-        JOIN paket p           ON p.id_paket      = t.id_paket
-        LEFT JOIN pelanggan pl ON pl.id_pelanggan = t.id_pelanggan
-        WHERE t.status = 'Selesai'";
-$tipe_param = '';
-$param      = [];
-
-if ($cari !== '') {
-    // No. transaksi bisa ditulis 'TRX-000012' atau '12'
-    $id_cari = 0;
-    if (preg_match('/^(TRX-)?0*(\d+)$/i', $cari, $cocok)) {
-        $id_cari = (int) $cocok[2];
-    }
-    $sql .= " AND (t.id_transaksi = ? OR k.kode_komputer LIKE ? OR p.nama_paket LIKE ? OR pl.nama LIKE ?)";
-    $like = '%' . $cari . '%';
-    $tipe_param .= 'isss';
-    array_push($param, $id_cari, $like, $like, $like);
-}
-if ($tanggal_valid && $dari !== '') {
-    $sql .= " AND t.waktu_selesai >= ?";
-    $tipe_param .= 's';
-    $param[] = $dari . ' 00:00:00';
-}
-if ($tanggal_valid && $sampai !== '') {
-    // "< sampai + 1 hari" agar index waktu_selesai tetap terpakai (docs/02 6.2)
-    $sql .= " AND t.waktu_selesai < ? + INTERVAL 1 DAY";
-    $tipe_param .= 's';
-    $param[] = $sampai . ' 00:00:00';
-}
-if ($metode !== '') {
-    $sql .= " AND t.metode_bayar = ?";
-    $tipe_param .= 's';
-    $param[] = $metode;
-}
-$sql .= " ORDER BY t.waktu_selesai DESC";
-
-$stmt = mysqli_prepare($koneksi, $sql);
-if ($param) {
-    mysqli_stmt_bind_param($stmt, $tipe_param, ...$param);
-}
+$stmt = mysqli_prepare($koneksi,
+    "SELECT t.id_transaksi, t.waktu_selesai, t.durasi_menit, t.total, t.metode_bayar,
+            k.kode_komputer, p.nama_paket, COALESCE(pl.nama, 'Umum') AS nama_pelanggan
+     FROM transaksi t
+     JOIN komputer k        ON k.id_komputer   = t.id_komputer
+     JOIN paket p           ON p.id_paket      = t.id_paket
+     LEFT JOIN pelanggan pl ON pl.id_pelanggan = t.id_pelanggan
+     WHERE t.status = 'Selesai'
+       AND (? = '' OR t.id_transaksi = ? OR k.kode_komputer LIKE ? OR p.nama_paket LIKE ? OR pl.nama LIKE ?)
+       AND (? = '' OR t.waktu_selesai >= ?)
+       AND (? = '' OR t.waktu_selesai < ? + INTERVAL 1 DAY)
+       AND (? = '' OR t.metode_bayar = ?)
+     ORDER BY t.waktu_selesai DESC");
+mysqli_stmt_bind_param($stmt, 'sisssssssss',
+    $cari, $id_cari, $like, $like, $like,   // search
+    $filter_dari, $filter_dari,             // tanggal awal
+    $filter_sampai, $filter_sampai,         // tanggal akhir (sampai akhir hari itu)
+    $metode, $metode);                      // metode bayar
 
 $daftar_transaksi = [];
 if (mysqli_stmt_execute($stmt)) {

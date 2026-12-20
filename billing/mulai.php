@@ -22,17 +22,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!ctype_digit($old['id_komputer'])) {
         $error['id_komputer'] = 'Pilih komputer.';
     } else {
+        // a. Ambil data komputer
         $stmt = mysqli_prepare($koneksi,
-            "SELECT k.id_komputer, k.kode_komputer, k.tipe, k.kondisi,
-                    (SELECT COUNT(*) FROM transaksi t WHERE t.id_komputer = k.id_komputer AND t.status = 'Aktif') AS jumlah_aktif
-             FROM komputer k WHERE k.id_komputer = ?");
+            "SELECT id_komputer, kode_komputer, tipe, kondisi FROM komputer WHERE id_komputer = ?");
         mysqli_stmt_bind_param($stmt, 'i', $old['id_komputer']);
         mysqli_stmt_execute($stmt);
         $komputer = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
 
+        // b. Hitung sesi Aktif di komputer itu (pola query 6.4 docs/02). Lebih dari 0 = sedang dipakai.
+        $jumlah_aktif = 0;
+        if ($komputer) {
+            $stmt = mysqli_prepare($koneksi,
+                "SELECT COUNT(*) AS jumlah FROM transaksi WHERE id_komputer = ? AND status = 'Aktif'");
+            mysqli_stmt_bind_param($stmt, 'i', $komputer['id_komputer']);
+            mysqli_stmt_execute($stmt);
+            $jumlah_aktif = (int) mysqli_fetch_assoc(mysqli_stmt_get_result($stmt))['jumlah'];
+        }
+
         if (!$komputer) {
             $error['id_komputer'] = 'Pilih komputer.';
-        } elseif ($komputer['kondisi'] !== 'Baik' || $komputer['jumlah_aktif'] > 0) {
+        } elseif ($komputer['kondisi'] !== 'Baik' || $jumlah_aktif > 0) {
             $error['id_komputer'] = 'Komputer ' . $komputer['kode_komputer'] . ' sudah tidak tersedia, pilih komputer lain.';
             set_flash('gagal', 'Gagal memulai sesi: ' . $komputer['kode_komputer'] . ' sudah tidak tersedia.');
             $komputer = null;
@@ -42,21 +51,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // Pelanggan: opsional (kosong = Umum). Jika diisi: ada dan tidak punya sesi Aktif (BR-02).
     if ($old['id_pelanggan'] !== '') {
         $pelanggan = null;
+        $sesi_lain = null;
         if (ctype_digit($old['id_pelanggan'])) {
-            $stmt = mysqli_prepare($koneksi,
-                "SELECT pl.id_pelanggan, pl.nama,
-                        (SELECT k.kode_komputer FROM transaksi t JOIN komputer k ON k.id_komputer = t.id_komputer
-                         WHERE t.id_pelanggan = pl.id_pelanggan AND t.status = 'Aktif' LIMIT 1) AS komputer_aktif
-                 FROM pelanggan pl WHERE pl.id_pelanggan = ?");
+            // a. Ambil data pelanggan
+            $stmt = mysqli_prepare($koneksi, "SELECT id_pelanggan, nama FROM pelanggan WHERE id_pelanggan = ?");
             mysqli_stmt_bind_param($stmt, 'i', $old['id_pelanggan']);
             mysqli_stmt_execute($stmt);
             $pelanggan = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+
+            // b. Cari sesi Aktif milik pelanggan ini; kode komputernya dipakai di pesan error
+            $stmt = mysqli_prepare($koneksi,
+                "SELECT k.kode_komputer
+                 FROM transaksi t
+                 JOIN komputer k ON k.id_komputer = t.id_komputer
+                 WHERE t.id_pelanggan = ? AND t.status = 'Aktif'");
+            mysqli_stmt_bind_param($stmt, 'i', $old['id_pelanggan']);
+            mysqli_stmt_execute($stmt);
+            $sesi_lain = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
         }
 
         if (!$pelanggan) {
             $error['id_pelanggan'] = 'Pelanggan tidak ditemukan.';
-        } elseif ($pelanggan['komputer_aktif'] !== null) {
-            $error['id_pelanggan'] = 'Pelanggan ini masih punya sesi aktif di ' . $pelanggan['komputer_aktif'] . '.';
+        } elseif ($sesi_lain) {
+            $error['id_pelanggan'] = 'Pelanggan ini masih punya sesi aktif di ' . $sesi_lain['kode_komputer'] . '.';
         }
     }
 
@@ -108,21 +125,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 // ----- 2. Data dropdown (FR-BIL-03) -----
 
-// Komputer berstatus Tersedia: kondisi Baik dan tidak punya transaksi Aktif (query 6.1, BR-04)
+// Komputer berstatus Tersedia (BR-04): kondisi Baik
+// dan id-nya TIDAK ADA di daftar komputer yang sedang punya sesi Aktif.
 $hasil_komputer = mysqli_query($koneksi,
-    "SELECT k.id_komputer, k.kode_komputer, k.tipe
-     FROM komputer k
-     LEFT JOIN transaksi t ON t.id_komputer = k.id_komputer AND t.status = 'Aktif'
-     WHERE k.kondisi = 'Baik' AND t.id_transaksi IS NULL
-     ORDER BY k.kode_komputer");
+    "SELECT id_komputer, kode_komputer, tipe
+     FROM komputer
+     WHERE kondisi = 'Baik'
+       AND id_komputer NOT IN (SELECT id_komputer FROM transaksi WHERE status = 'Aktif')
+     ORDER BY kode_komputer");
 
-// Pelanggan yang tidak sedang punya sesi Aktif (BR-02)
+// Pelanggan yang tidak sedang punya sesi Aktif (BR-02).
+// "id_pelanggan IS NOT NULL" wajib: sesi Umum menyimpan NULL, dan NOT IN yang
+// daftarnya berisi NULL selalu menghasilkan kosong (aturan NULL di SQL).
 $hasil_pelanggan = mysqli_query($koneksi,
-    "SELECT pl.id_pelanggan, pl.nama, pl.no_hp
-     FROM pelanggan pl
-     LEFT JOIN transaksi t ON t.id_pelanggan = pl.id_pelanggan AND t.status = 'Aktif'
-     WHERE t.id_transaksi IS NULL
-     ORDER BY pl.nama");
+    "SELECT id_pelanggan, nama, no_hp
+     FROM pelanggan
+     WHERE id_pelanggan NOT IN (SELECT id_pelanggan FROM transaksi
+                                WHERE status = 'Aktif' AND id_pelanggan IS NOT NULL)
+     ORDER BY nama");
 
 // Paket aktif saja (BR-06)
 $hasil_paket = mysqli_query($koneksi,

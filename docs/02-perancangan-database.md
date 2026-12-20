@@ -233,14 +233,15 @@ JOIN komputer k        ON k.id_komputer   = t.id_komputer
 JOIN paket p           ON p.id_paket      = t.id_paket
 LEFT JOIN pelanggan pl ON pl.id_pelanggan = t.id_pelanggan
 WHERE t.status = 'Selesai'
-  AND (t.id_transaksi = ?                 -- dari 'TRX-000012' atau '12'
+  AND (? = '' OR t.id_transaksi = ?       -- id dari 'TRX-000012' atau '12'
        OR k.kode_komputer LIKE ? OR p.nama_paket LIKE ? OR pl.nama LIKE ?)
-  AND t.waktu_selesai >= ?                -- 'YYYY-MM-DD 00:00:00'
-  AND t.waktu_selesai <  ? + INTERVAL 1 DAY
+  AND (? = '' OR t.waktu_selesai >= ?)    -- 'YYYY-MM-DD'
+  AND (? = '' OR t.waktu_selesai <  ? + INTERVAL 1 DAY)
+  AND (? = '' OR t.metode_bayar = ?)
 ORDER BY t.waktu_selesai DESC;
 ```
 
-Filter tanggal memakai `>=` dan `<`, bukan `DATE(kolom) BETWEEN`, supaya index `waktu_selesai` tetap terpakai. Bagian `WHERE` disusun di PHP sesuai filter yang diisi.
+Setiap filter ditulis `(? = '' OR kondisi)`: jika filter tidak diisi, nilai yang dikirim `''` sehingga bagian kiri bernilai benar dan filter itu tidak menyaring apa pun. Dengan pola ini query-nya satu teks utuh dan jumlah parameternya selalu sama. Filter tanggal memakai `>=` dan `<` (sampai akhir hari tanggal akhir), bukan `DATE(kolom) BETWEEN`.
 
 ### 6.3 Rekap pendapatan per hari (LAP)
 

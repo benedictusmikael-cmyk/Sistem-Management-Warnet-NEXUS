@@ -20,9 +20,13 @@ $error = [];
 
 // ----- 1. Proses POST: simpan pengaturan (FR-SET-01) -----
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    foreach (array_keys($old) as $kolom) {
-        $old[$kolom] = trim($_POST[$kolom] ?? '');
-    }
+    $old['nama_warnet']      = trim($_POST['nama_warnet'] ?? '');
+    $old['alamat']           = trim($_POST['alamat'] ?? '');
+    $old['no_telepon']       = trim($_POST['no_telepon'] ?? '');
+    $old['pesan_struk']      = trim($_POST['pesan_struk'] ?? '');
+    $old['pembulatan_menit'] = trim($_POST['pembulatan_menit'] ?? '');
+    $old['minimal_menit']    = trim($_POST['minimal_menit'] ?? '');
+    $old['diskon_member']    = trim($_POST['diskon_member'] ?? '');
 
     // Validasi sesuai docs/03 bagian 9
     $panjang_nama = mb_strlen($old['nama_warnet']);
@@ -32,7 +36,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($old['alamat'] === '' || mb_strlen($old['alamat']) > 255) {
         $error['alamat'] = 'Alamat wajib diisi.';
     }
-    if (!preg_match('/^0\d{8,13}$/', $old['no_telepon'])) {
+    // No. telepon: hanya angka, diawali 0, panjang 9–14 digit
+    $telepon = $old['no_telepon'];
+    if (!ctype_digit($telepon) || $telepon[0] !== '0' || strlen($telepon) < 9 || strlen($telepon) > 14) {
         $error['no_telepon'] = 'No. telepon harus diawali 0 dan berisi 9–14 digit.';
     }
     if (mb_strlen($old['pesan_struk']) > 255) {

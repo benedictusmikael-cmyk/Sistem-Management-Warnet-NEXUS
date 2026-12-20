@@ -2,13 +2,18 @@
 // Koneksi database untuk semua halaman (FR-UMM-07).
 // Dipanggil di baris paling atas setiap halaman: require $base . 'koneksi.php';
 
+// Data koneksi (XAMPP/Laragon bawaan: user root tanpa password)
+$host     = "localhost";
+$username = "root";
+$password = "";
+$database = "warnet";
+
 // Error mysqli tidak dilempar sebagai exception; dicek manual di setiap query
 // supaya pesan error MySQL mentah tidak tampil ke pengguna (NFR-10).
 mysqli_report(MYSQLI_REPORT_OFF);
 
-// XAMPP/Laragon bawaan: user root tanpa password.
 // Tanda @ menyembunyikan warning PHP; pesan yang jelas ditampilkan di bawah.
-$koneksi = @mysqli_connect('localhost', 'root', '', 'warnet');
+$koneksi = @mysqli_connect($host, $username, $password, $database);
 
 if (!$koneksi) {
     die('Koneksi database gagal. Pastikan MySQL di XAMPP sudah berjalan dan database warnet sudah diimpor.');
