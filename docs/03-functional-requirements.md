@@ -67,6 +67,7 @@ Aturan blok:
 | `tgl($datetime)` | `17/12/2026 14:30` | Semua tampilan waktu |
 | `durasi($menit)` | `2 jam 05 menit` | Billing, transaksi, struk, laporan |
 | `no_transaksi($id)` | `TRX-000012` | Transaksi, struk, notifikasi |
+| `teks_timer($detik)` | `01:02:05` (format `HH:MM:SS`) | Nilai awal timer di `billing/index.php` |
 | `set_flash($tipe, $pesan)` | `$_SESSION['flash'] = ['tipe' => 'sukses'/'gagal', 'pesan' => ...]` | Setelah setiap aksi |
 | `tampil_flash()` | Cetak notifikasi lalu hapus dari session | Hanya di `layout/header.php` |
 | `redirect($url)` | `header('Location: ...')` lalu `exit` | Setelah setiap POST |

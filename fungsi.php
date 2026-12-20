@@ -38,6 +38,16 @@ function durasi($menit)
     return $jam . ' jam ' . sprintf('%02d', $sisa) . ' menit';
 }
 
+// Detik → teks timer "JJ:MM:DD". 3725 → "01:02:05" (FR-BIL-02)
+function teks_timer($detik)
+{
+    $jam   = intdiv($detik, 3600);        // 1 jam = 3600 detik
+    $menit = intdiv($detik % 3600, 60);   // sisa detik dibagi 60
+    $dtk   = $detik % 60;                 // sisa bagi 60
+
+    return sprintf('%02d:%02d:%02d', $jam, $menit, $dtk); // %02d = 2 digit, contoh 5 → 05
+}
+
 // 12 → "TRX-000012"
 function no_transaksi($id)
 {

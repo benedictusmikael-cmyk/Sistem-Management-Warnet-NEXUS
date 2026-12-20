@@ -27,7 +27,7 @@ if (!$hasil) {
 
         // Nilai awal timer ditulis PHP supaya tetap terbaca tanpa JavaScript (kontrak timer docs/03)
         $baris['detik_berjalan'] = $detik;
-        $baris['teks_berjalan']  = sprintf('%02d:%02d:%02d', intdiv($detik, 3600), intdiv($detik % 3600, 60), $detik % 60);
+        $baris['teks_berjalan']  = teks_timer($detik);
         $baris['batas_detik']    = null;
         $baris['teks_sisa']      = '-';
         $baris['kelas_timer']    = '';
@@ -39,11 +39,12 @@ if (!$hasil) {
             $baris['batas_detik'] = $batas;
 
             if ($sisa < 0) {
+                // Paket habis: tampil "Habis +MM:SS" (menit dan detik lebihnya)
                 $lebih = -$sisa;
                 $baris['teks_sisa']   = 'Habis +' . sprintf('%02d:%02d', intdiv($lebih, 60), $lebih % 60);
                 $baris['kelas_timer'] = 'timer-habis';
             } else {
-                $baris['teks_sisa'] = sprintf('%02d:%02d:%02d', intdiv($sisa, 3600), intdiv($sisa % 3600, 60), $sisa % 60);
+                $baris['teks_sisa'] = teks_timer($sisa);
                 if ($sisa <= 300) {
                     $baris['kelas_timer'] = 'timer-hampir'; // sisa ≤ 5 menit
                 }
