@@ -3,8 +3,42 @@
 $base = '../';
 require $base . 'koneksi.php';
 
-// TODO (Arkan): Ganti blok // DUMMY dengan query daftar paket urut tipe, jenis, durasi (FR-PKT-01).
-// Search ?cari= pada nama_paket & keterangan, filter ?jenis= dan ?tipe= (FR-PKT-02).
+// ----- 1. Baca search & filter dari URL (FR-PKT-02) -----
+$cari  = trim($_GET['cari'] ?? '');
+$jenis = trim($_GET['jenis'] ?? '');
+$tipe  = trim($_GET['tipe'] ?? '');
+$like  = '%' . $cari . '%';
+
+// Nilai filter di luar pilihan yang ada diabaikan
+if (!in_array($jenis, ['Per Jam', 'Paket'], true)) {
+    $jenis = '';
+}
+if (!in_array($tipe, ['Reguler', 'VIP'], true)) {
+    $tipe = '';
+}
+
+// ----- 2. Daftar paket (FR-PKT-01) -----
+// Urut tipe, lalu jenis, lalu durasi terpendek. ENUM diurutkan sesuai urutan
+// definisinya: Reguler sebelum VIP, Per Jam sebelum Paket.
+// Setiap filter memakai pola "(? = '' OR ...)" seperti query 6.2 docs/02.
+$stmt = mysqli_prepare($koneksi,
+    "SELECT id_paket, nama_paket, jenis, tipe_komputer, durasi_menit, harga, tarif_lebih, aktif, keterangan
+     FROM paket
+     WHERE (? = '' OR nama_paket LIKE ? OR keterangan LIKE ?)
+       AND (? = '' OR jenis = ?)
+       AND (? = '' OR tipe_komputer = ?)
+     ORDER BY tipe_komputer, jenis, durasi_menit");
+mysqli_stmt_bind_param($stmt, 'sssssss', $cari, $like, $like, $jenis, $jenis, $tipe, $tipe);
+
+$daftar = [];
+if (mysqli_stmt_execute($stmt)) {
+    $daftar = mysqli_fetch_all(mysqli_stmt_get_result($stmt), MYSQLI_ASSOC);
+} else {
+    set_flash('gagal', 'Terjadi kesalahan pada database. Silakan coba lagi.'); // NFR-10
+}
+
+$ada_filter = $cari !== '' || $jenis !== '' || $tipe !== '';
+$jumlah     = count($daftar);
 
 // KONTRAK DATA untuk frontend:
 //   $daftar      array baris: id_paket, nama_paket, jenis ('Per Jam'|'Paket'),
@@ -15,18 +49,6 @@ require $base . 'koneksi.php';
 //   $tipe        string filter tipe komputer: '' | 'Reguler' | 'VIP'
 //   $ada_filter  bool true jika cari/jenis/tipe diisi
 //   $jumlah      int jumlah baris hasil search/filter
-
-$daftar = [ // DUMMY
-    ['id_paket' => 1, 'nama_paket' => 'Reguler Per Jam',     'jenis' => 'Per Jam', 'tipe_komputer' => 'Reguler', 'durasi_menit' => 60,  'harga' => 6000,  'tarif_lebih' => null, 'aktif' => 1, 'keterangan' => null],
-    ['id_paket' => 4, 'nama_paket' => 'Paket Reguler 3 Jam', 'jenis' => 'Paket',   'tipe_komputer' => 'Reguler', 'durasi_menit' => 180, 'harga' => 15000, 'tarif_lebih' => 6000, 'aktif' => 1, 'keterangan' => 'Paling laris'],
-    ['id_paket' => 6, 'nama_paket' => 'Paket Malam 8 Jam',   'jenis' => 'Paket',   'tipe_komputer' => 'Reguler', 'durasi_menit' => 480, 'harga' => 35000, 'tarif_lebih' => 6000, 'aktif' => 0, 'keterangan' => null],
-    ['id_paket' => 2, 'nama_paket' => 'VIP Per Jam',         'jenis' => 'Per Jam', 'tipe_komputer' => 'VIP',     'durasi_menit' => 60,  'harga' => 8000,  'tarif_lebih' => null, 'aktif' => 1, 'keterangan' => null],
-];
-$cari       = '';    // DUMMY
-$jenis      = '';    // DUMMY
-$tipe       = '';    // DUMMY
-$ada_filter = false; // DUMMY
-$jumlah     = 4;     // DUMMY
 
 $judul = 'Data Paket';
 $menu  = 'paket';

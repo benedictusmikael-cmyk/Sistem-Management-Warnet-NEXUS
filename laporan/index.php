@@ -3,11 +3,156 @@
 $base = '../';
 require $base . 'koneksi.php';
 
-// TODO (Arkan): Ganti blok // DUMMY (FR-LAP-01 s/d FR-LAP-05).
-// - Default periode: tanggal 1 bulan berjalan s.d. hari ini. Validasi wajib (checkdate, dari <= sampai);
-//   jika tidak valid: set notifikasi gagal, $periode_valid = false, laporan tidak dihitung.
-// - Hanya transaksi Selesai berdasarkan waktu_selesai (BR-19). Query 6.3 docs/02.
-// - Jika tidak ada transaksi, semua angka & persen = 0 (hindari pembagian nol).
+// ----- 1. Periode laporan (FR-LAP-01) -----
+// Default (belum pernah memilih): tanggal 1 bulan berjalan s.d. hari ini.
+if (!isset($_GET['dari']) && !isset($_GET['sampai'])) {
+    $dari   = date('Y-m-01');
+    $sampai = date('Y-m-d');
+} else {
+    $dari   = trim($_GET['dari'] ?? '');
+    $sampai = trim($_GET['sampai'] ?? '');
+}
+
+// Validasi sama dengan filter transaksi, tetapi WAJIB (tanggal kosong = tidak valid).
+// Ubah teks ke tanggal lalu kembali ke teks; jika hasilnya sama, tanggal itu benar-benar ada.
+$periode_valid = true;
+if (date('Y-m-d', strtotime($dari)) !== $dari || date('Y-m-d', strtotime($sampai)) !== $sampai) {
+    $periode_valid = false;
+    set_flash('gagal', 'Tanggal tidak valid.');
+} elseif ($dari > $sampai) {
+    $periode_valid = false;
+    set_flash('gagal', 'Tanggal awal tidak boleh setelah tanggal akhir.');
+}
+
+// Nilai awal: semua 0 / kosong. Dipakai juga jika periode tidak valid (laporan tidak dihitung).
+$teks_periode   = '';
+$ringkasan      = ['total_pendapatan' => 0, 'jumlah_transaksi' => 0, 'total_menit' => 0, 'rata_rata' => 0];
+$rekap_harian   = [];
+$total_harian   = ['jumlah_transaksi' => 0, 'total_menit' => 0, 'pendapatan' => 0];
+$rekap_paket    = [];
+$rekap_komputer = [];
+$rekap_metode   = [];
+
+if ($periode_valid) {
+    $teks_periode = date('d/m/Y', strtotime($dari)) . ' – ' . date('d/m/Y', strtotime($sampai));
+
+    // Semua query di bawah memakai syarat yang sama (BR-07, BR-19):
+    //   status = 'Selesai' dan waktu_selesai di dalam periode.
+    // "< sampai + 1 hari" supaya transaksi sampai jam 23:59 di tanggal akhir ikut terhitung.
+
+    // ----- 2. Ringkasan (FR-LAP-02) -----
+    $stmt = mysqli_prepare($koneksi,
+        "SELECT COUNT(*) AS jumlah_transaksi,
+                COALESCE(SUM(durasi_menit), 0) AS total_menit,
+                COALESCE(SUM(total), 0)        AS total_pendapatan
+         FROM transaksi
+         WHERE status = 'Selesai'
+           AND waktu_selesai >= ? AND waktu_selesai < ? + INTERVAL 1 DAY");
+    mysqli_stmt_bind_param($stmt, 'ss', $dari, $sampai);
+    mysqli_stmt_execute($stmt);
+    $baris = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+
+    $jumlah_transaksi = (int) $baris['jumlah_transaksi'];
+    $total_menit      = (int) $baris['total_menit'];
+    $total_pendapatan = (int) $baris['total_pendapatan'];
+
+    // Rata-rata: cegah pembagian dengan nol jika tidak ada transaksi
+    $rata_rata = $jumlah_transaksi > 0 ? (int) round($total_pendapatan / $jumlah_transaksi) : 0;
+
+    $ringkasan = [
+        'total_pendapatan' => $total_pendapatan,
+        'jumlah_transaksi' => $jumlah_transaksi,
+        'total_menit'      => $total_menit,
+        'rata_rata'        => $rata_rata,
+    ];
+
+    // Baris total rekap harian = angka ringkasan (periode dan syaratnya sama)
+    $total_harian = [
+        'jumlah_transaksi' => $jumlah_transaksi,
+        'total_menit'      => $total_menit,
+        'pendapatan'       => $total_pendapatan,
+    ];
+
+    // ----- 3. Rekap per hari (FR-LAP-03, query 6.3 docs/02) -----
+    $stmt = mysqli_prepare($koneksi,
+        "SELECT DATE(waktu_selesai) AS tanggal,
+                COUNT(*)            AS jumlah_transaksi,
+                SUM(durasi_menit)   AS total_menit,
+                SUM(total)          AS pendapatan
+         FROM transaksi
+         WHERE status = 'Selesai'
+           AND waktu_selesai >= ? AND waktu_selesai < ? + INTERVAL 1 DAY
+         GROUP BY DATE(waktu_selesai)
+         ORDER BY tanggal");
+    mysqli_stmt_bind_param($stmt, 'ss', $dari, $sampai);
+    mysqli_stmt_execute($stmt);
+    $rekap_harian = mysqli_fetch_all(mysqli_stmt_get_result($stmt), MYSQLI_ASSOC);
+
+    // Tanggal '2026-12-17' ditampilkan '17/12/2026'
+    foreach ($rekap_harian as $i => $hari) {
+        $rekap_harian[$i]['tanggal'] = date('d/m/Y', strtotime($hari['tanggal']));
+    }
+
+    // ----- 4. Rekap per paket (FR-LAP-04), urut pendapatan terbesar -----
+    $stmt = mysqli_prepare($koneksi,
+        "SELECT p.nama_paket,
+                COUNT(*)            AS jumlah_transaksi,
+                SUM(t.durasi_menit) AS total_menit,
+                SUM(t.total)        AS pendapatan
+         FROM transaksi t
+         JOIN paket p ON p.id_paket = t.id_paket
+         WHERE t.status = 'Selesai'
+           AND t.waktu_selesai >= ? AND t.waktu_selesai < ? + INTERVAL 1 DAY
+         GROUP BY p.id_paket, p.nama_paket
+         ORDER BY pendapatan DESC");
+    mysqli_stmt_bind_param($stmt, 'ss', $dari, $sampai);
+    mysqli_stmt_execute($stmt);
+    $rekap_paket = mysqli_fetch_all(mysqli_stmt_get_result($stmt), MYSQLI_ASSOC);
+
+    // Persentase dari total pendapatan, 1 angka di belakang koma; 0 jika total 0
+    foreach ($rekap_paket as $i => $pkt) {
+        $rekap_paket[$i]['persen'] = $total_pendapatan > 0
+            ? round($pkt['pendapatan'] * 100 / $total_pendapatan, 1)
+            : 0;
+    }
+
+    // ----- 5. Rekap per komputer (FR-LAP-04), urut total durasi terbesar -----
+    $stmt = mysqli_prepare($koneksi,
+        "SELECT k.kode_komputer,
+                COUNT(*)            AS jumlah_transaksi,
+                SUM(t.durasi_menit) AS total_menit,
+                SUM(t.total)        AS pendapatan
+         FROM transaksi t
+         JOIN komputer k ON k.id_komputer = t.id_komputer
+         WHERE t.status = 'Selesai'
+           AND t.waktu_selesai >= ? AND t.waktu_selesai < ? + INTERVAL 1 DAY
+         GROUP BY k.id_komputer, k.kode_komputer
+         ORDER BY total_menit DESC");
+    mysqli_stmt_bind_param($stmt, 'ss', $dari, $sampai);
+    mysqli_stmt_execute($stmt);
+    $rekap_komputer = mysqli_fetch_all(mysqli_stmt_get_result($stmt), MYSQLI_ASSOC);
+
+    // ----- 6. Rekap per metode bayar (FR-LAP-05) -----
+    $stmt = mysqli_prepare($koneksi,
+        "SELECT metode_bayar, COUNT(*) AS jumlah_transaksi, SUM(total) AS pendapatan
+         FROM transaksi
+         WHERE status = 'Selesai'
+           AND waktu_selesai >= ? AND waktu_selesai < ? + INTERVAL 1 DAY
+         GROUP BY metode_bayar");
+    mysqli_stmt_bind_param($stmt, 'ss', $dari, $sampai);
+    mysqli_stmt_execute($stmt);
+    $hasil_metode = mysqli_fetch_all(mysqli_stmt_get_result($stmt), MYSQLI_ASSOC);
+
+    // Ketiga metode selalu tampil: mulai dari 0, lalu isi dengan hasil query
+    foreach (['Tunai', 'QRIS', 'Transfer'] as $metode) {
+        $rekap_metode[$metode] = ['metode_bayar' => $metode, 'jumlah_transaksi' => 0, 'pendapatan' => 0];
+    }
+    foreach ($hasil_metode as $baris) {
+        $rekap_metode[$baris['metode_bayar']]['jumlah_transaksi'] = (int) $baris['jumlah_transaksi'];
+        $rekap_metode[$baris['metode_bayar']]['pendapatan']       = (int) $baris['pendapatan'];
+    }
+    $rekap_metode = array_values($rekap_metode); // kunci 'Tunai'... diganti 0, 1, 2
+}
 
 // KONTRAK DATA untuk frontend:
 //   $dari, $sampai   string 'YYYY-MM-DD' (untuk isi ulang form filter)
@@ -22,36 +167,6 @@ require $base . 'koneksi.php';
 //                    total_menit, pendapatan
 //   $rekap_metode    array 3 baris (Tunai, QRIS, Transfer; tetap tampil walau 0):
 //                    metode_bayar, jumlah_transaksi, pendapatan
-
-$dari          = '2026-12-01'; // DUMMY
-$sampai        = '2026-12-17'; // DUMMY
-$periode_valid = true;         // DUMMY
-$teks_periode  = '01/12/2026 – 17/12/2026'; // DUMMY
-
-$ringkasan = ['total_pendapatan' => 96000, 'jumlah_transaksi' => 7, 'total_menit' => 1012, 'rata_rata' => 13714]; // DUMMY
-
-$rekap_harian = [ // DUMMY
-    ['tanggal' => '12/12/2026', 'jumlah_transaksi' => 2, 'total_menit' => 312, 'pendapatan' => 27000],
-    ['tanggal' => '15/12/2026', 'jumlah_transaksi' => 2, 'total_menit' => 286, 'pendapatan' => 28000],
-    ['tanggal' => '17/12/2026', 'jumlah_transaksi' => 3, 'total_menit' => 414, 'pendapatan' => 41000],
-];
-$total_harian = ['jumlah_transaksi' => 7, 'total_menit' => 1012, 'pendapatan' => 96000]; // DUMMY
-
-$rekap_paket = [ // DUMMY
-    ['nama_paket' => 'Paket Reguler 3 Jam', 'jumlah_transaksi' => 3, 'total_menit' => 570, 'pendapatan' => 46500, 'persen' => 48.4],
-    ['nama_paket' => 'Paket VIP 3 Jam',     'jumlah_transaksi' => 2, 'total_menit' => 350, 'pendapatan' => 38000, 'persen' => 39.6],
-    ['nama_paket' => 'Reguler Per Jam',     'jumlah_transaksi' => 2, 'total_menit' => 92,  'pendapatan' => 11500, 'persen' => 12.0],
-];
-$rekap_komputer = [ // DUMMY
-    ['kode_komputer' => 'PC-09', 'jumlah_transaksi' => 2, 'total_menit' => 350, 'pendapatan' => 38000],
-    ['kode_komputer' => 'PC-03', 'jumlah_transaksi' => 2, 'total_menit' => 239, 'pendapatan' => 22500],
-    ['kode_komputer' => 'PC-01', 'jumlah_transaksi' => 3, 'total_menit' => 423, 'pendapatan' => 35500],
-];
-$rekap_metode = [ // DUMMY
-    ['metode_bayar' => 'Tunai',    'jumlah_transaksi' => 3, 'pendapatan' => 33500],
-    ['metode_bayar' => 'QRIS',     'jumlah_transaksi' => 3, 'pendapatan' => 44500],
-    ['metode_bayar' => 'Transfer', 'jumlah_transaksi' => 1, 'pendapatan' => 18000],
-];
 
 $judul = 'Laporan';
 $menu  = 'laporan';
