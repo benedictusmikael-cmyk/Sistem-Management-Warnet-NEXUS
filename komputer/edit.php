@@ -3,10 +3,6 @@
 $base = '../';
 require $base . 'koneksi.php';
 
-// TODO (Arkan): Validasi ?id= (tidak valid → 'Data tidak ditemukan.'), proses POST edit (FR-KOM-04).
-// Cek duplikat kode mengabaikan dirinya sendiri. Jika $sedang_dipakai, field kondisi disabled
-// sehingga TIDAK terkirim: pakai kondisi dari database, bukan $_POST (BR-04).
-
 // KONTRAK DATA untuk frontend:
 //   $id_komputer     int id komputer yang diedit
 //   $sedang_dipakai  bool true jika komputer punya sesi Aktif
@@ -14,16 +10,146 @@ require $base . 'koneksi.php';
 //                    (GET: dari database, POST gagal: isian pengguna)
 //   $error           array pesan error per field
 
-$id_komputer    = 1;    // DUMMY
-$sedang_dipakai = true; // DUMMY
-$old = [ // DUMMY
-    'kode_komputer' => 'PC-01',
-    'tipe'          => 'Reguler',
-    'spesifikasi'   => 'Core i5-12400F, RTX 3060, 16GB',
-    'kondisi'       => 'Baik',
-    'keterangan'    => '',
+$id_komputer = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT);
+if (!$id_komputer || $id_komputer < 1) {
+    set_flash('gagal', 'Data tidak ditemukan.');
+    redirect($base . 'komputer/index.php');
+}
+
+$stmt = mysqli_prepare($koneksi, 'SELECT * FROM komputer WHERE id_komputer = ?');
+if (!$stmt) {
+    set_flash('gagal', 'Terjadi kesalahan pada database. Silakan coba lagi.');
+    redirect($base . 'komputer/index.php');
+}
+mysqli_stmt_bind_param($stmt, 'i', $id_komputer);
+if (!mysqli_stmt_execute($stmt)) {
+    mysqli_stmt_close($stmt);
+    set_flash('gagal', 'Terjadi kesalahan pada database. Silakan coba lagi.');
+    redirect($base . 'komputer/index.php');
+}
+$result = mysqli_stmt_get_result($stmt);
+$komputer = $result ? mysqli_fetch_assoc($result) : null;
+mysqli_stmt_close($stmt);
+
+if (!$komputer) {
+    set_flash('gagal', 'Data tidak ditemukan.');
+    redirect($base . 'komputer/index.php');
+}
+
+$stmt = mysqli_prepare(
+    $koneksi,
+    "SELECT id_transaksi FROM transaksi WHERE id_komputer = ? AND status = 'Aktif' LIMIT 1"
+);
+if (!$stmt) {
+    set_flash('gagal', 'Terjadi kesalahan pada database. Silakan coba lagi.');
+    redirect($base . 'komputer/index.php');
+}
+mysqli_stmt_bind_param($stmt, 'i', $id_komputer);
+if (!mysqli_stmt_execute($stmt)) {
+    mysqli_stmt_close($stmt);
+    set_flash('gagal', 'Terjadi kesalahan pada database. Silakan coba lagi.');
+    redirect($base . 'komputer/index.php');
+}
+$result = mysqli_stmt_get_result($stmt);
+$sedang_dipakai = $result ? mysqli_num_rows($result) > 0 : false;
+mysqli_stmt_close($stmt);
+
+$old = [
+    'kode_komputer' => $komputer['kode_komputer'],
+    'tipe'          => $komputer['tipe'],
+    'spesifikasi'   => $komputer['spesifikasi'] ?? '',
+    'kondisi'       => $komputer['kondisi'],
+    'keterangan'    => $komputer['keterangan'] ?? '',
 ];
-$error = []; // DUMMY
+$error = [];
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $old['kode_komputer'] = strtoupper(trim((string) ($_POST['kode_komputer'] ?? '')));
+    $old['tipe']          = trim((string) ($_POST['tipe'] ?? ''));
+    $old['spesifikasi']   = trim((string) ($_POST['spesifikasi'] ?? ''));
+    $old['kondisi']       = $sedang_dipakai ? $komputer['kondisi'] : trim((string) ($_POST['kondisi'] ?? ''));
+    $old['keterangan']    = trim((string) ($_POST['keterangan'] ?? ''));
+
+    if ($old['kode_komputer'] === '') {
+        $error['kode_komputer'] = 'Kode komputer wajib diisi.';
+    } elseif (!preg_match('/^PC-\d{2,3}$/', $old['kode_komputer'])) {
+        $error['kode_komputer'] = 'Format kode harus PC-01 s.d. PC-999.';
+    }
+    if (!in_array($old['tipe'], ['Reguler', 'VIP'], true)) {
+        $error['tipe'] = 'Tipe komputer tidak valid.';
+    }
+    if ($old['spesifikasi'] !== '' && strlen($old['spesifikasi']) > 255) {
+        $error['spesifikasi'] = 'Spesifikasi maksimal 255 karakter.';
+    }
+    if (!in_array($old['kondisi'], ['Baik', 'Perbaikan'], true)) {
+        $error['kondisi'] = 'Kondisi tidak valid.';
+    }
+    if (
+        $sedang_dipakai
+        && (
+            $komputer['kondisi'] === 'Perbaikan'
+            || (isset($_POST['kondisi']) && trim((string) $_POST['kondisi']) === 'Perbaikan')
+        )
+    ) {
+        $error['kondisi'] = 'Komputer sedang dipakai, hentikan sesinya dulu sebelum diubah ke Perbaikan.';
+    }
+    if ($old['keterangan'] !== '' && strlen($old['keterangan']) > 255) {
+        $error['keterangan'] = 'Keterangan maksimal 255 karakter.';
+    }
+
+    if (!isset($error['kode_komputer']) && empty($error)) {
+        $stmt = mysqli_prepare(
+            $koneksi,
+            'SELECT id_komputer FROM komputer WHERE kode_komputer = ? AND id_komputer != ?'
+        );
+        if (!$stmt) {
+            $error['database'] = 'Terjadi kesalahan pada database. Silakan coba lagi.';
+        } else {
+            mysqli_stmt_bind_param($stmt, 'si', $old['kode_komputer'], $id_komputer);
+            if (!mysqli_stmt_execute($stmt)) {
+                $error['database'] = 'Terjadi kesalahan pada database. Silakan coba lagi.';
+            } else {
+                $result = mysqli_stmt_get_result($stmt);
+                if ($result && mysqli_num_rows($result) > 0) {
+                    $error['kode_komputer'] = 'Kode ' . $old['kode_komputer'] . ' sudah dipakai.';
+                }
+            }
+            mysqli_stmt_close($stmt);
+        }
+    }
+
+    if (empty($error)) {
+        $spesifikasi = $old['spesifikasi'] === '' ? null : $old['spesifikasi'];
+        $keterangan  = $old['keterangan'] === '' ? null : $old['keterangan'];
+
+        $stmt = mysqli_prepare(
+            $koneksi,
+            'UPDATE komputer SET kode_komputer = ?, tipe = ?, spesifikasi = ?, kondisi = ?, keterangan = ? WHERE id_komputer = ?'
+        );
+        if (!$stmt) {
+            set_flash('gagal', 'Terjadi kesalahan pada database. Silakan coba lagi.');
+        } else {
+            mysqli_stmt_bind_param(
+                $stmt,
+                'sssssi',
+                $old['kode_komputer'],
+                $old['tipe'],
+                $spesifikasi,
+                $old['kondisi'],
+                $keterangan,
+                $id_komputer
+            );
+            if (mysqli_stmt_execute($stmt)) {
+                set_flash('sukses', 'Data komputer ' . $old['kode_komputer'] . ' berhasil diperbarui.');
+                mysqli_stmt_close($stmt);
+                redirect($base . 'komputer/index.php');
+            } else {
+                set_flash('gagal', 'Terjadi kesalahan pada database. Silakan coba lagi.');
+            }
+            mysqli_stmt_close($stmt);
+        }
+    }
+}
 
 $judul = 'Edit Komputer';
 $menu  = 'komputer';

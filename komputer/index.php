@@ -3,9 +3,6 @@
 $base = '../';
 require $base . 'koneksi.php';
 
-// TODO (Arkan): Ganti blok // DUMMY dengan query 6.1 docs/02 (status turunan, BR-03),
-// search ?cari= pada kode_komputer & spesifikasi, filter ?tipe= dan ?status= (FR-KOM-01, FR-KOM-02).
-
 // KONTRAK DATA untuk frontend:
 //   $daftar      array baris: id_komputer, kode_komputer, tipe, spesifikasi (bisa NULL),
 //                status ('Tersedia'|'Dipakai'|'Perbaikan'), keterangan (bisa NULL)
@@ -15,17 +12,78 @@ require $base . 'koneksi.php';
 //   $ada_filter  bool true jika cari/tipe/status diisi
 //   $jumlah      int jumlah baris hasil search/filter
 
-$daftar = [ // DUMMY
-    ['id_komputer' => 1, 'kode_komputer' => 'PC-01', 'tipe' => 'Reguler', 'spesifikasi' => 'Core i5-12400F, RTX 3060, 16GB', 'status' => 'Dipakai',   'keterangan' => null],
-    ['id_komputer' => 3, 'kode_komputer' => 'PC-03', 'tipe' => 'Reguler', 'spesifikasi' => 'Core i5-12400F, RTX 3060, 16GB', 'status' => 'Tersedia',  'keterangan' => 'Mouse diganti 12/12'],
-    ['id_komputer' => 8, 'kode_komputer' => 'PC-08', 'tipe' => 'Reguler', 'spesifikasi' => null,                             'status' => 'Perbaikan', 'keterangan' => 'VGA rusak'],
-    ['id_komputer' => 9, 'kode_komputer' => 'PC-09', 'tipe' => 'VIP',     'spesifikasi' => 'Core i7-13700F, RTX 4070, 32GB', 'status' => 'Dipakai',   'keterangan' => null],
-];
-$cari       = '';    // DUMMY
-$tipe       = '';    // DUMMY
-$status     = '';    // DUMMY
-$ada_filter = false; // DUMMY
-$jumlah     = 4;     // DUMMY
+$cari   = trim((string) ($_GET['cari'] ?? ''));
+$tipe   = trim((string) ($_GET['tipe'] ?? ''));
+$status = trim((string) ($_GET['status'] ?? ''));
+
+if (!in_array($tipe, ['Reguler', 'VIP'], true)) {
+    $tipe = '';
+}
+if (!in_array($status, ['Tersedia', 'Dipakai', 'Perbaikan'], true)) {
+    $status = '';
+}
+
+$ada_filter = ($cari !== '' || $tipe !== '' || $status !== '');
+$daftar = [];
+
+$query = "SELECT * FROM (
+    SELECT k.*,
+           CASE
+             WHEN k.kondisi = 'Perbaikan' THEN 'Perbaikan'
+             WHEN t.id_transaksi IS NOT NULL THEN 'Dipakai'
+             ELSE 'Tersedia'
+           END AS status
+    FROM komputer k
+    LEFT JOIN transaksi t
+           ON t.id_komputer = k.id_komputer AND t.status = 'Aktif'
+) x
+WHERE 1=1";
+
+$tipe_param = '';
+$param_nilai = [];
+
+if ($cari !== '') {
+    $query .= " AND (x.kode_komputer LIKE ? OR x.spesifikasi LIKE ?)";
+    $cari_like = '%' . $cari . '%';
+    $param_nilai[] = $cari_like;
+    $param_nilai[] = $cari_like;
+    $tipe_param .= 'ss';
+}
+if ($tipe !== '') {
+    $query .= " AND x.tipe = ?";
+    $param_nilai[] = $tipe;
+    $tipe_param .= 's';
+}
+if ($status !== '') {
+    $query .= " AND x.status = ?";
+    $param_nilai[] = $status;
+    $tipe_param .= 's';
+}
+$query .= " ORDER BY x.kode_komputer";
+
+$stmt = mysqli_prepare($koneksi, $query);
+if ($stmt) {
+    if (!empty($param_nilai)) {
+        mysqli_stmt_bind_param($stmt, $tipe_param, ...$param_nilai);
+    }
+    if (mysqli_stmt_execute($stmt)) {
+        $result = mysqli_stmt_get_result($stmt);
+        if ($result) {
+            while ($baris = mysqli_fetch_assoc($result)) {
+                $daftar[] = $baris;
+            }
+        } else {
+            set_flash('gagal', 'Terjadi kesalahan pada database. Silakan coba lagi.');
+        }
+    } else {
+        set_flash('gagal', 'Terjadi kesalahan pada database. Silakan coba lagi.');
+    }
+    mysqli_stmt_close($stmt);
+} else {
+    set_flash('gagal', 'Terjadi kesalahan pada database. Silakan coba lagi.');
+}
+
+$jumlah = count($daftar);
 
 $judul = 'Data Komputer';
 $menu  = 'komputer';

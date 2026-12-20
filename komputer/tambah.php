@@ -3,15 +3,94 @@
 $base = '../';
 require $base . 'koneksi.php';
 
-// TODO (Arkan): Proses POST tambah komputer (FR-KOM-03) + validasi tabel docs/03 bagian 3.
-// Kode diubah ke huruf besar sebelum disimpan. Sukses → set_flash + redirect('index.php').
-
 // KONTRAK DATA untuk frontend:
 //   $old    array isian lama: kode_komputer, tipe, spesifikasi, kondisi, keterangan
 //   $error  array pesan error per field (kunci sama dengan $old)
 
-$old   = ['kode_komputer' => '', 'tipe' => 'Reguler', 'spesifikasi' => '', 'kondisi' => 'Baik', 'keterangan' => '']; // DUMMY
-$error = []; // DUMMY
+$old = [
+    'kode_komputer' => '',
+    'tipe'          => 'Reguler',
+    'spesifikasi'   => '',
+    'kondisi'       => 'Baik',
+    'keterangan'    => '',
+];
+$error = [];
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $old['kode_komputer'] = strtoupper(trim((string) ($_POST['kode_komputer'] ?? '')));
+    $old['tipe']          = trim((string) ($_POST['tipe'] ?? ''));
+    $old['spesifikasi']   = trim((string) ($_POST['spesifikasi'] ?? ''));
+    $old['kondisi']       = trim((string) ($_POST['kondisi'] ?? ''));
+    $old['keterangan']    = trim((string) ($_POST['keterangan'] ?? ''));
+
+    if ($old['kode_komputer'] === '') {
+        $error['kode_komputer'] = 'Kode komputer wajib diisi.';
+    } elseif (!preg_match('/^PC-\d{2,3}$/', $old['kode_komputer'])) {
+        $error['kode_komputer'] = 'Format kode harus PC-01 s.d. PC-999.';
+    }
+
+    if (!in_array($old['tipe'], ['Reguler', 'VIP'], true)) {
+        $error['tipe'] = 'Tipe komputer tidak valid.';
+    }
+    if ($old['spesifikasi'] !== '' && strlen($old['spesifikasi']) > 255) {
+        $error['spesifikasi'] = 'Spesifikasi maksimal 255 karakter.';
+    }
+    if (!in_array($old['kondisi'], ['Baik', 'Perbaikan'], true)) {
+        $error['kondisi'] = 'Kondisi tidak valid.';
+    }
+    if ($old['keterangan'] !== '' && strlen($old['keterangan']) > 255) {
+        $error['keterangan'] = 'Keterangan maksimal 255 karakter.';
+    }
+
+    if (!isset($error['kode_komputer']) && empty($error)) {
+        $stmt = mysqli_prepare($koneksi, 'SELECT id_komputer FROM komputer WHERE kode_komputer = ?');
+        if (!$stmt) {
+            $error['database'] = 'Terjadi kesalahan pada database. Silakan coba lagi.';
+        } else {
+            mysqli_stmt_bind_param($stmt, 's', $old['kode_komputer']);
+            if (!mysqli_stmt_execute($stmt)) {
+                $error['database'] = 'Terjadi kesalahan pada database. Silakan coba lagi.';
+            } else {
+                $result = mysqli_stmt_get_result($stmt);
+                if ($result && mysqli_num_rows($result) > 0) {
+                    $error['kode_komputer'] = 'Kode ' . $old['kode_komputer'] . ' sudah dipakai.';
+                }
+            }
+            mysqli_stmt_close($stmt);
+        }
+    }
+
+    if (empty($error)) {
+        $spesifikasi = $old['spesifikasi'] === '' ? null : $old['spesifikasi'];
+        $keterangan  = $old['keterangan'] === '' ? null : $old['keterangan'];
+
+        $stmt = mysqli_prepare(
+            $koneksi,
+            'INSERT INTO komputer (kode_komputer, tipe, spesifikasi, kondisi, keterangan) VALUES (?, ?, ?, ?, ?)'
+        );
+        if (!$stmt) {
+            set_flash('gagal', 'Terjadi kesalahan pada database. Silakan coba lagi.');
+        } else {
+            mysqli_stmt_bind_param(
+                $stmt,
+                'sssss',
+                $old['kode_komputer'],
+                $old['tipe'],
+                $spesifikasi,
+                $old['kondisi'],
+                $keterangan
+            );
+            if (mysqli_stmt_execute($stmt)) {
+                set_flash('sukses', 'Komputer ' . $old['kode_komputer'] . ' berhasil ditambahkan.');
+                mysqli_stmt_close($stmt);
+                redirect($base . 'komputer/index.php');
+            } else {
+                set_flash('gagal', 'Terjadi kesalahan pada database. Silakan coba lagi.');
+            }
+            mysqli_stmt_close($stmt);
+        }
+    }
+}
 
 $judul = 'Tambah Komputer';
 $menu  = 'komputer';
