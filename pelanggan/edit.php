@@ -3,22 +3,91 @@
 $base = '../';
 require $base . 'koneksi.php';
 
-// TODO (Arkan): Validasi ?id= (tidak valid → 'Data tidak ditemukan.'), proses POST edit (FR-PLG-04).
-// Cek duplikat no. HP mengabaikan dirinya sendiri.
+// ----- 1. Ambil pelanggan yang diedit (?id=) -----
+$id = trim($_GET['id'] ?? '');
+
+$pelanggan = null;
+if (ctype_digit($id)) {
+    $stmt = mysqli_prepare($koneksi, "SELECT * FROM pelanggan WHERE id_pelanggan = ?");
+    mysqli_stmt_bind_param($stmt, 'i', $id);
+    mysqli_stmt_execute($stmt);
+    $pelanggan = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+}
+
+if (!$pelanggan) {
+    set_flash('gagal', 'Data tidak ditemukan.');
+    redirect('index.php');
+}
+
+$id_pelanggan = (int) $pelanggan['id_pelanggan'];
+
+// GET: form terisi data lama (NULL ditampilkan sebagai isian kosong)
+$old = [
+    'nama'   => $pelanggan['nama'],
+    'no_hp'  => $pelanggan['no_hp'],
+    'email'  => $pelanggan['email'] ?? '',
+    'alamat' => $pelanggan['alamat'] ?? '',
+];
+$error = [];
+
+// ----- 2. Proses POST (FR-PLG-04) -----
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $old['nama']   = trim($_POST['nama'] ?? '');
+    $old['no_hp']  = trim($_POST['no_hp'] ?? '');
+    $old['email']  = trim($_POST['email'] ?? '');
+    $old['alamat'] = trim($_POST['alamat'] ?? '');
+
+    // Validasi docs/03 bagian 4 (sama dengan tambah.php)
+    $panjang_nama = mb_strlen($old['nama']);
+    if ($panjang_nama < 3 || $panjang_nama > 100) {
+        $error['nama'] = 'Nama wajib diisi (3–100 huruf).';
+    } elseif (!preg_match("/^[A-Za-z .']+$/", $old['nama'])) {
+        $error['nama'] = 'Nama hanya boleh berisi huruf, spasi, titik, dan apostrof.';
+    }
+
+    if (!preg_match('/^08\d{8,13}$/', $old['no_hp'])) {
+        $error['no_hp'] = 'No. HP harus diawali 08 dan berisi 10–15 digit.';
+    } else {
+        // Cek duplikat no. HP, mengabaikan pelanggan ini sendiri
+        $stmt = mysqli_prepare($koneksi, "SELECT nama FROM pelanggan WHERE no_hp = ? AND id_pelanggan <> ?");
+        mysqli_stmt_bind_param($stmt, 'si', $old['no_hp'], $id_pelanggan);
+        mysqli_stmt_execute($stmt);
+        $pemilik = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+        if ($pemilik) {
+            $error['no_hp'] = 'No. HP sudah terdaftar atas nama ' . $pemilik['nama'] . '.';
+        }
+    }
+
+    if ($old['email'] !== '' && (mb_strlen($old['email']) > 100 || !filter_var($old['email'], FILTER_VALIDATE_EMAIL))) {
+        $error['email'] = 'Format email tidak valid.';
+    }
+
+    if (mb_strlen($old['alamat']) > 255) {
+        $error['alamat'] = 'Alamat maksimal 255 karakter.';
+    }
+
+    if (empty($error)) {
+        $email  = $old['email'] === '' ? null : $old['email'];
+        $alamat = $old['alamat'] === '' ? null : $old['alamat'];
+
+        $stmt = mysqli_prepare($koneksi,
+            "UPDATE pelanggan SET nama = ?, no_hp = ?, email = ?, alamat = ? WHERE id_pelanggan = ?");
+        mysqli_stmt_bind_param($stmt, 'ssssi', $old['nama'], $old['no_hp'], $email, $alamat, $id_pelanggan);
+
+        if (mysqli_stmt_execute($stmt)) {
+            set_flash('sukses', 'Data pelanggan ' . $old['nama'] . ' berhasil diperbarui.');
+            redirect('index.php');
+        }
+        set_flash('gagal', 'Terjadi kesalahan pada database. Silakan coba lagi.'); // NFR-10
+    }
+    // Gagal validasi: tidak redirect, form tampil lagi dengan $old dan $error
+}
 
 // KONTRAK DATA untuk frontend:
 //   $id_pelanggan  int id pelanggan yang diedit
-//   $old           array isian: nama, no_hp, email, alamat (GET: dari database)
+//   $old           array isian: nama, no_hp, email, alamat
+//                  (GET: dari database, POST gagal: isian pengguna)
 //   $error         array pesan error per field
-
-$id_pelanggan = 1; // DUMMY
-$old = [ // DUMMY
-    'nama'   => 'Budi Santoso',
-    'no_hp'  => '081234567890',
-    'email'  => 'budi@contoh.com',
-    'alamat' => 'Jl. Melati No. 5',
-];
-$error = []; // DUMMY
 
 $judul = 'Edit Pelanggan';
 $menu  = 'pelanggan';

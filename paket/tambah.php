@@ -3,16 +3,8 @@
 $base = '../';
 require $base . 'koneksi.php';
 
-// TODO (Arkan): Proses POST tambah paket (FR-PKT-03) + validasi tabel docs/03 bagian 5.
-// Jenis Per Jam: server memaksa durasi_menit = 60 dan tarif_lebih = NULL.
-// Checkbox aktif: dicentang = 1, tidak dicentang = 0 (tidak ada di $_POST).
-
-// KONTRAK DATA untuk frontend:
-//   $old    array isian lama: nama_paket, jenis, tipe_komputer, durasi_menit,
-//           harga, tarif_lebih, aktif (1|0), keterangan
-//   $error  array pesan error per field (kunci sama dengan $old)
-
-$old = [ // DUMMY
+// GET: form kosong, checkbox aktif tercentang (FR-PKT-03)
+$old = [
     'nama_paket'    => '',
     'jenis'         => 'Per Jam',
     'tipe_komputer' => 'Reguler',
@@ -22,7 +14,97 @@ $old = [ // DUMMY
     'aktif'         => 1,
     'keterangan'    => '',
 ];
-$error = []; // DUMMY
+$error = [];
+
+// ----- Proses POST (FR-PKT-03) -----
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $old['nama_paket']    = trim($_POST['nama_paket'] ?? '');
+    $old['jenis']         = trim($_POST['jenis'] ?? '');
+    $old['tipe_komputer'] = trim($_POST['tipe_komputer'] ?? '');
+    $old['durasi_menit']  = trim($_POST['durasi_menit'] ?? '');
+    $old['harga']         = trim($_POST['harga'] ?? '');
+    $old['tarif_lebih']   = trim($_POST['tarif_lebih'] ?? '');
+    $old['keterangan']    = trim($_POST['keterangan'] ?? '');
+    // Checkbox yang tidak dicentang tidak terkirim sama sekali
+    $old['aktif']         = isset($_POST['aktif']) ? 1 : 0;
+
+    // ----- Validasi docs/03 bagian 5 -----
+    $panjang_nama = mb_strlen($old['nama_paket']);
+    if ($panjang_nama < 3 || $panjang_nama > 50) {
+        $error['nama_paket'] = 'Nama paket wajib diisi (3–50 karakter).';
+    } else {
+        // Nama paket harus unik
+        $stmt = mysqli_prepare($koneksi, "SELECT id_paket FROM paket WHERE nama_paket = ?");
+        mysqli_stmt_bind_param($stmt, 's', $old['nama_paket']);
+        mysqli_stmt_execute($stmt);
+        if (mysqli_fetch_assoc(mysqli_stmt_get_result($stmt))) {
+            $error['nama_paket'] = 'Nama paket sudah ada.';
+        }
+    }
+
+    if (!in_array($old['jenis'], ['Per Jam', 'Paket'], true)) {
+        $error['jenis'] = 'Jenis paket tidak valid.';
+    }
+
+    if (!in_array($old['tipe_komputer'], ['Reguler', 'VIP'], true)) {
+        $error['tipe_komputer'] = 'Tipe komputer tidak valid.';
+    }
+
+    // ctype_digit: hanya angka 0-9 (menolak minus, koma, dan huruf), jadi pasti bilangan bulat
+    $harga = (int) $old['harga'];
+    if (!ctype_digit($old['harga']) || $harga < 1000 || $harga > 1000000 || $harga % 100 !== 0) {
+        $error['harga'] = 'Harga harus Rp 1.000 – Rp 1.000.000, kelipatan Rp 100.';
+    }
+
+    if ($old['jenis'] === 'Per Jam') {
+        // FR-PKT-03: Per Jam dipaksa 60 menit dan tanpa tarif lebih, apa pun isian pengguna
+        $old['durasi_menit'] = 60;
+        $old['tarif_lebih']  = '';
+        $durasi_menit = 60;
+        $tarif_lebih  = null;
+    } else {
+        $durasi_menit = (int) $old['durasi_menit'];
+        if ($old['durasi_menit'] === '') {
+            $error['durasi_menit'] = 'Durasi wajib diisi untuk jenis Paket.';
+        } elseif (!ctype_digit($old['durasi_menit']) || $durasi_menit < 15 || $durasi_menit > 1440 || $durasi_menit % 15 !== 0) {
+            $error['durasi_menit'] = 'Durasi harus 15–1440 menit dan kelipatan 15.';
+        }
+
+        $tarif_lebih = (int) $old['tarif_lebih'];
+        if ($old['tarif_lebih'] === '') {
+            $error['tarif_lebih'] = 'Tarif lebih wajib diisi untuk jenis Paket.';
+        } elseif (!ctype_digit($old['tarif_lebih']) || $tarif_lebih < 1000 || $tarif_lebih > 100000 || $tarif_lebih % 100 !== 0) {
+            $error['tarif_lebih'] = 'Tarif lebih harus Rp 1.000 – Rp 100.000 per jam.';
+        }
+    }
+
+    if (mb_strlen($old['keterangan']) > 255) {
+        $error['keterangan'] = 'Keterangan maksimal 255 karakter.';
+    }
+
+    if (empty($error)) {
+        $keterangan = $old['keterangan'] === '' ? null : $old['keterangan'];
+
+        $stmt = mysqli_prepare($koneksi,
+            "INSERT INTO paket (nama_paket, jenis, tipe_komputer, durasi_menit, harga, tarif_lebih, aktif, keterangan)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+        mysqli_stmt_bind_param($stmt, 'sssiiiis',
+            $old['nama_paket'], $old['jenis'], $old['tipe_komputer'],
+            $durasi_menit, $harga, $tarif_lebih, $old['aktif'], $keterangan);
+
+        if (mysqli_stmt_execute($stmt)) {
+            set_flash('sukses', $old['nama_paket'] . ' berhasil ditambahkan.');
+            redirect('index.php');
+        }
+        set_flash('gagal', 'Terjadi kesalahan pada database. Silakan coba lagi.'); // NFR-10
+    }
+    // Gagal validasi: tidak redirect, form tampil lagi dengan $old dan $error
+}
+
+// KONTRAK DATA untuk frontend:
+//   $old    array isian lama: nama_paket, jenis, tipe_komputer, durasi_menit,
+//           harga, tarif_lebih, aktif (1|0), keterangan
+//   $error  array pesan error per field (kunci sama dengan $old)
 
 $judul = 'Tambah Paket';
 $menu  = 'paket';

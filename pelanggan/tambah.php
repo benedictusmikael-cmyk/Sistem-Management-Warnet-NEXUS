@@ -3,15 +3,68 @@
 $base = '../';
 require $base . 'koneksi.php';
 
-// TODO (Arkan): Proses POST tambah pelanggan (FR-PLG-03) + validasi tabel docs/03 bagian 4.
-// dibuat_pada terisi otomatis oleh database. Sukses → set_flash + redirect('index.php').
+// GET: form kosong
+$old   = ['nama' => '', 'no_hp' => '', 'email' => '', 'alamat' => ''];
+$error = [];
+
+// ----- Proses POST (FR-PLG-03) -----
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $old['nama']   = trim($_POST['nama'] ?? '');
+    $old['no_hp']  = trim($_POST['no_hp'] ?? '');
+    $old['email']  = trim($_POST['email'] ?? '');
+    $old['alamat'] = trim($_POST['alamat'] ?? '');
+
+    // Validasi docs/03 bagian 4
+    $panjang_nama = mb_strlen($old['nama']);
+    if ($panjang_nama < 3 || $panjang_nama > 100) {
+        $error['nama'] = 'Nama wajib diisi (3–100 huruf).';
+    } elseif (!preg_match("/^[A-Za-z .']+$/", $old['nama'])) {
+        $error['nama'] = 'Nama hanya boleh berisi huruf, spasi, titik, dan apostrof.';
+    }
+
+    if (!preg_match('/^08\d{8,13}$/', $old['no_hp'])) {
+        $error['no_hp'] = 'No. HP harus diawali 08 dan berisi 10–15 digit.';
+    } else {
+        // No. HP harus unik: cari pemilik nomor ini
+        $stmt = mysqli_prepare($koneksi, "SELECT nama FROM pelanggan WHERE no_hp = ?");
+        mysqli_stmt_bind_param($stmt, 's', $old['no_hp']);
+        mysqli_stmt_execute($stmt);
+        $pemilik = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+        if ($pemilik) {
+            $error['no_hp'] = 'No. HP sudah terdaftar atas nama ' . $pemilik['nama'] . '.';
+        }
+    }
+
+    // Email opsional; jika diisi harus format email dan maksimal 100 karakter
+    if ($old['email'] !== '' && (mb_strlen($old['email']) > 100 || !filter_var($old['email'], FILTER_VALIDATE_EMAIL))) {
+        $error['email'] = 'Format email tidak valid.';
+    }
+
+    if (mb_strlen($old['alamat']) > 255) {
+        $error['alamat'] = 'Alamat maksimal 255 karakter.';
+    }
+
+    if (empty($error)) {
+        // Isian opsional yang kosong disimpan NULL (tampil '-')
+        $email  = $old['email'] === '' ? null : $old['email'];
+        $alamat = $old['alamat'] === '' ? null : $old['alamat'];
+
+        // dibuat_pada (tanggal daftar) terisi otomatis oleh DEFAULT CURRENT_TIMESTAMP
+        $stmt = mysqli_prepare($koneksi, "INSERT INTO pelanggan (nama, no_hp, email, alamat) VALUES (?, ?, ?, ?)");
+        mysqli_stmt_bind_param($stmt, 'ssss', $old['nama'], $old['no_hp'], $email, $alamat);
+
+        if (mysqli_stmt_execute($stmt)) {
+            set_flash('sukses', 'Pelanggan ' . $old['nama'] . ' berhasil ditambahkan.');
+            redirect('index.php');
+        }
+        set_flash('gagal', 'Terjadi kesalahan pada database. Silakan coba lagi.'); // NFR-10
+    }
+    // Gagal validasi: tidak redirect, form tampil lagi dengan $old dan $error
+}
 
 // KONTRAK DATA untuk frontend:
 //   $old    array isian lama: nama, no_hp, email, alamat
 //   $error  array pesan error per field (kunci sama dengan $old)
-
-$old   = ['nama' => '', 'no_hp' => '', 'email' => '', 'alamat' => '']; // DUMMY
-$error = []; // DUMMY
 
 $judul = 'Tambah Pelanggan';
 $menu  = 'pelanggan';

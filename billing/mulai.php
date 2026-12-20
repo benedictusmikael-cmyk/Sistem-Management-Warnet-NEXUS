@@ -91,7 +91,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!$paket || (int) $paket['aktif'] !== 1) {
             $error['id_paket'] = 'Paket tidak tersedia.';
         } elseif ($komputer && $paket['tipe_komputer'] !== $komputer['tipe']) {
-            $error['id_paket'] = 'Paket ' . $paket['nama_paket'] . ' hanya untuk komputer ' . $paket['tipe_komputer'] . '.';
+            $error['id_paket'] = $paket['nama_paket'] . ' hanya untuk komputer ' . $paket['tipe_komputer'] . '.';
         }
     }
 

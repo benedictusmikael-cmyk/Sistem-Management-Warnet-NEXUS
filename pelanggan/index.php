@@ -3,9 +3,34 @@
 $base = '../';
 require $base . 'koneksi.php';
 
-// TODO (Arkan): Ganti blok // DUMMY dengan query daftar pelanggan urut nama A–Z (FR-PLG-01).
-// jumlah_kunjungan = jumlah transaksi Selesai (LEFT JOIN ... GROUP BY).
-// Search ?cari= pada nama, no_hp, email (FR-PLG-02).
+// ----- 1. Baca kata kunci search dari URL (FR-PLG-02) -----
+$cari = trim($_GET['cari'] ?? '');
+$like = '%' . $cari . '%';
+
+// ----- 2. Daftar pelanggan (FR-PLG-01) -----
+// LEFT JOIN supaya pelanggan yang belum pernah main tetap tampil (kunjungan 0).
+// Syarat status 'Selesai' ditulis di ON, bukan di WHERE: jika ditulis di WHERE,
+// pelanggan tanpa transaksi ikut terbuang.
+// Search memakai pola "(? = '' OR ...)" seperti query 6.2 docs/02.
+$stmt = mysqli_prepare($koneksi,
+    "SELECT pl.id_pelanggan, pl.nama, pl.no_hp, pl.email, pl.dibuat_pada,
+            COUNT(t.id_transaksi) AS jumlah_kunjungan
+     FROM pelanggan pl
+     LEFT JOIN transaksi t ON t.id_pelanggan = pl.id_pelanggan AND t.status = 'Selesai'
+     WHERE (? = '' OR pl.nama LIKE ? OR pl.no_hp LIKE ? OR pl.email LIKE ?)
+     GROUP BY pl.id_pelanggan, pl.nama, pl.no_hp, pl.email, pl.dibuat_pada
+     ORDER BY pl.nama");
+mysqli_stmt_bind_param($stmt, 'ssss', $cari, $like, $like, $like);
+
+$daftar = [];
+if (mysqli_stmt_execute($stmt)) {
+    $daftar = mysqli_fetch_all(mysqli_stmt_get_result($stmt), MYSQLI_ASSOC);
+} else {
+    set_flash('gagal', 'Terjadi kesalahan pada database. Silakan coba lagi.'); // NFR-10
+}
+
+$ada_filter = $cari !== '';
+$jumlah     = count($daftar);
 
 // KONTRAK DATA untuk frontend:
 //   $daftar      array baris: id_pelanggan, nama, no_hp, email (bisa NULL),
@@ -13,15 +38,6 @@ require $base . 'koneksi.php';
 //   $cari        string kata kunci (boleh '')
 //   $ada_filter  bool true jika cari diisi
 //   $jumlah      int jumlah baris hasil search
-
-$daftar = [ // DUMMY
-    ['id_pelanggan' => 1, 'nama' => 'Budi Santoso',  'no_hp' => '081234567890', 'email' => 'budi@contoh.com', 'jumlah_kunjungan' => 7, 'dibuat_pada' => '2026-11-20 10:00:00'],
-    ['id_pelanggan' => 3, 'nama' => "Rina O'Neil",   'no_hp' => '085711112222', 'email' => null,              'jumlah_kunjungan' => 0, 'dibuat_pada' => '2026-12-10 16:20:00'],
-    ['id_pelanggan' => 2, 'nama' => 'Siti Aminah',   'no_hp' => '081298765432', 'email' => 'siti@contoh.com', 'jumlah_kunjungan' => 4, 'dibuat_pada' => '2026-11-25 13:45:00'],
-];
-$cari       = '';    // DUMMY
-$ada_filter = false; // DUMMY
-$jumlah     = 3;     // DUMMY
 
 $judul = 'Data Pelanggan';
 $menu  = 'pelanggan';

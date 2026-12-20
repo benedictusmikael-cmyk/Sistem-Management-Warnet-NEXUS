@@ -3,36 +3,84 @@
 $base = '';
 require $base . 'koneksi.php';
 
-// TODO (Arkan): Ganti blok // DUMMY dengan query (FR-DSB-01 s/d FR-DSB-04).
-// - Status komputer pakai query 6.1 docs/02 (Tersedia + Dipakai + Perbaikan = Total).
-// - Pendapatan & transaksi hari ini: transaksi Selesai dengan waktu_selesai hari ini (BR-19).
+// Semua query di halaman ini tanpa input pengguna, jadi cukup mysqli_query.
 
-// KONTRAK DATA untuk frontend (usulan frontend, silakan Arkan sesuaikan):
-//   $statistik_komputer array: total, tersedia, dipakai, perbaikan (int)
-//   $jumlah_sesi_aktif  int
+// ----- FR-DSB-01: jumlah komputer per status -----
+// Status turunan memakai query 6.1 docs/02 sebagai subquery (BR-03).
+// SUM(x.status = 'Tersedia') menghitung baris yang kondisinya benar (benar = 1, salah = 0).
+$hasil = mysqli_query($koneksi,
+    "SELECT COUNT(*) AS total,
+            SUM(x.status = 'Tersedia')  AS tersedia,
+            SUM(x.status = 'Dipakai')   AS dipakai,
+            SUM(x.status = 'Perbaikan') AS perbaikan
+     FROM (
+         SELECT CASE
+                  WHEN k.kondisi = 'Perbaikan'    THEN 'Perbaikan'
+                  WHEN t.id_transaksi IS NOT NULL THEN 'Dipakai'
+                  ELSE 'Tersedia'
+                END AS status
+         FROM komputer k
+         LEFT JOIN transaksi t ON t.id_komputer = k.id_komputer AND t.status = 'Aktif'
+     ) x");
+$baris = $hasil ? mysqli_fetch_assoc($hasil) : null;
+
+// (int) mengubah NULL (tabel komputer kosong) menjadi 0
+$statistik_komputer = [
+    'total'     => (int) ($baris['total'] ?? 0),
+    'tersedia'  => (int) ($baris['tersedia'] ?? 0),
+    'dipakai'   => (int) ($baris['dipakai'] ?? 0),
+    'perbaikan' => (int) ($baris['perbaikan'] ?? 0),
+];
+
+// ----- FR-DSB-03: daftar sesi aktif -----
+$hasil = mysqli_query($koneksi,
+    "SELECT k.kode_komputer, COALESCE(pl.nama, 'Umum') AS nama_pelanggan, p.nama_paket, t.waktu_mulai
+     FROM transaksi t
+     JOIN komputer k        ON k.id_komputer   = t.id_komputer
+     JOIN paket p           ON p.id_paket      = t.id_paket
+     LEFT JOIN pelanggan pl ON pl.id_pelanggan = t.id_pelanggan
+     WHERE t.status = 'Aktif'
+     ORDER BY t.waktu_mulai");
+$sesi_aktif = $hasil ? mysqli_fetch_all($hasil, MYSQLI_ASSOC) : [];
+
+// FR-DSB-02: jumlah sesi aktif = banyaknya baris di atas
+$jumlah_sesi_aktif = count($sesi_aktif);
+
+// ----- FR-DSB-02: pendapatan dan jumlah transaksi hari ini -----
+// BR-19: hanya transaksi Selesai, dihitung dari waktu_selesai hari ini.
+// COALESCE: SUM bernilai NULL jika belum ada transaksi, diganti 0.
+$hasil = mysqli_query($koneksi,
+    "SELECT COUNT(*) AS jumlah, COALESCE(SUM(total), 0) AS pendapatan
+     FROM transaksi
+     WHERE status = 'Selesai'
+       AND waktu_selesai >= CURDATE()
+       AND waktu_selesai <  CURDATE() + INTERVAL 1 DAY");
+$baris = $hasil ? mysqli_fetch_assoc($hasil) : null;
+
+$transaksi_hari_ini  = (int) ($baris['jumlah'] ?? 0);
+$pendapatan_hari_ini = (int) ($baris['pendapatan'] ?? 0);
+
+// ----- FR-DSB-04: 5 transaksi Selesai terakhir -----
+$hasil = mysqli_query($koneksi,
+    "SELECT t.id_transaksi, t.waktu_selesai, k.kode_komputer,
+            COALESCE(pl.nama, 'Umum') AS nama_pelanggan, t.total
+     FROM transaksi t
+     JOIN komputer k        ON k.id_komputer   = t.id_komputer
+     LEFT JOIN pelanggan pl ON pl.id_pelanggan = t.id_pelanggan
+     WHERE t.status = 'Selesai'
+     ORDER BY t.waktu_selesai DESC
+     LIMIT 5");
+$transaksi_terakhir = $hasil ? mysqli_fetch_all($hasil, MYSQLI_ASSOC) : [];
+
+// KONTRAK DATA untuk frontend:
+//   $statistik_komputer  array: total, tersedia, dipakai, perbaikan (int)
+//   $jumlah_sesi_aktif   int
 //   $pendapatan_hari_ini int (Rupiah)
-//   $transaksi_hari_ini int jumlah transaksi Selesai hari ini
-//   $sesi_aktif         array baris: kode_komputer, nama_pelanggan ('Umum' jika NULL),
-//                       nama_paket, waktu_mulai (datetime)
-//   $transaksi_terakhir array maks. 5 baris, urut waktu_selesai terbaru:
-//                       id_transaksi, waktu_selesai, kode_komputer, nama_pelanggan, total
-
-$statistik_komputer = ['total' => 10, 'tersedia' => 6, 'dipakai' => 3, 'perbaikan' => 1]; // DUMMY
-$jumlah_sesi_aktif   = 3;     // DUMMY
-$pendapatan_hari_ini = 52500; // DUMMY
-$transaksi_hari_ini  = 4;     // DUMMY
-
-$sesi_aktif = [ // DUMMY
-    ['kode_komputer' => 'PC-01', 'nama_pelanggan' => 'Umum',         'nama_paket' => 'Reguler Per Jam',     'waktu_mulai' => '2026-12-17 13:50:00'],
-    ['kode_komputer' => 'PC-02', 'nama_pelanggan' => 'Budi Santoso', 'nama_paket' => 'Paket Reguler 3 Jam', 'waktu_mulai' => '2026-12-17 11:35:00'],
-    ['kode_komputer' => 'PC-09', 'nama_pelanggan' => 'Siti Aminah',  'nama_paket' => 'Paket VIP 3 Jam',     'waktu_mulai' => '2026-12-17 13:00:00'],
-];
-
-$transaksi_terakhir = [ // DUMMY
-    ['id_transaksi' => 12, 'waktu_selesai' => '2026-12-17 14:30:00', 'kode_komputer' => 'PC-03', 'nama_pelanggan' => 'Umum',         'total' => 16500],
-    ['id_transaksi' => 11, 'waktu_selesai' => '2026-12-17 12:15:00', 'kode_komputer' => 'PC-09', 'nama_pelanggan' => 'Budi Santoso', 'total' => 18000],
-    ['id_transaksi' => 10, 'waktu_selesai' => '2026-12-17 10:47:00', 'kode_komputer' => 'PC-01', 'nama_pelanggan' => 'Umum',         'total' => 6000],
-];
+//   $transaksi_hari_ini  int jumlah transaksi Selesai hari ini
+//   $sesi_aktif          array baris: kode_komputer, nama_pelanggan ('Umum' jika NULL),
+//                        nama_paket, waktu_mulai (datetime), urut jam mulai
+//   $transaksi_terakhir  array maks. 5 baris, urut waktu_selesai terbaru:
+//                        id_transaksi, waktu_selesai, kode_komputer, nama_pelanggan, total
 
 $judul = 'Dashboard';
 $menu  = 'dashboard';

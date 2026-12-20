@@ -3,30 +3,150 @@
 $base = '../';
 require $base . 'koneksi.php';
 
-// TODO (Arkan): Validasi ?id= (tidak valid → 'Data tidak ditemukan.'), proses POST edit (FR-PKT-04).
-// Jika $sudah_dipakai, field jenis & tipe_komputer disabled sehingga TIDAK terkirim:
-// pakai nilai dari database, bukan $_POST (BR-10).
+// ----- 1. Ambil paket yang diedit (?id=) -----
+$id = trim($_GET['id'] ?? '');
+
+$paket = null;
+if (ctype_digit($id)) {
+    $stmt = mysqli_prepare($koneksi, "SELECT * FROM paket WHERE id_paket = ?");
+    mysqli_stmt_bind_param($stmt, 'i', $id);
+    mysqli_stmt_execute($stmt);
+    $paket = mysqli_fetch_assoc(mysqli_stmt_get_result($stmt));
+}
+
+if (!$paket) {
+    set_flash('gagal', 'Data tidak ditemukan.');
+    redirect('index.php');
+}
+
+$id_paket = (int) $paket['id_paket'];
+
+// BR-10: paket yang sudah pernah dipakai di transaksi dikunci jenis & tipe komputernya
+$stmt = mysqli_prepare($koneksi, "SELECT COUNT(*) AS jumlah FROM transaksi WHERE id_paket = ?");
+mysqli_stmt_bind_param($stmt, 'i', $id_paket);
+mysqli_stmt_execute($stmt);
+$sudah_dipakai = (int) mysqli_fetch_assoc(mysqli_stmt_get_result($stmt))['jumlah'] > 0;
+
+// GET: form terisi data lama (tarif_lebih NULL ditampilkan kosong)
+$old = [
+    'nama_paket'    => $paket['nama_paket'],
+    'jenis'         => $paket['jenis'],
+    'tipe_komputer' => $paket['tipe_komputer'],
+    'durasi_menit'  => $paket['durasi_menit'],
+    'harga'         => $paket['harga'],
+    'tarif_lebih'   => $paket['tarif_lebih'] ?? '',
+    'aktif'         => (int) $paket['aktif'],
+    'keterangan'    => $paket['keterangan'] ?? '',
+];
+$error = [];
+
+// ----- 2. Proses POST (FR-PKT-04) -----
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $old['nama_paket']    = trim($_POST['nama_paket'] ?? '');
+    $old['durasi_menit']  = trim($_POST['durasi_menit'] ?? '');
+    $old['harga']         = trim($_POST['harga'] ?? '');
+    $old['tarif_lebih']   = trim($_POST['tarif_lebih'] ?? '');
+    $old['keterangan']    = trim($_POST['keterangan'] ?? '');
+    $old['aktif']         = isset($_POST['aktif']) ? 1 : 0;
+
+    // ----- Validasi docs/03 bagian 5 -----
+    if ($sudah_dipakai) {
+        // Field jenis & tipe di form berstatus disabled, jadi TIDAK terkirim.
+        // Nilai diambil dari database. Jika ada yang tetap mengirim nilai berbeda, tolak (BR-10).
+        if (isset($_POST['jenis']) && $_POST['jenis'] !== $paket['jenis']) {
+            $error['jenis'] = 'Jenis paket tidak bisa diubah karena sudah dipakai di transaksi.';
+        }
+        if (isset($_POST['tipe_komputer']) && $_POST['tipe_komputer'] !== $paket['tipe_komputer']) {
+            $error['tipe_komputer'] = 'Tipe komputer tidak bisa diubah karena paket sudah dipakai di transaksi.';
+        }
+        $old['jenis']         = $paket['jenis'];
+        $old['tipe_komputer'] = $paket['tipe_komputer'];
+    } else {
+        $old['jenis']         = trim($_POST['jenis'] ?? '');
+        $old['tipe_komputer'] = trim($_POST['tipe_komputer'] ?? '');
+
+        if (!in_array($old['jenis'], ['Per Jam', 'Paket'], true)) {
+            $error['jenis'] = 'Jenis paket tidak valid.';
+        }
+        if (!in_array($old['tipe_komputer'], ['Reguler', 'VIP'], true)) {
+            $error['tipe_komputer'] = 'Tipe komputer tidak valid.';
+        }
+    }
+
+    $panjang_nama = mb_strlen($old['nama_paket']);
+    if ($panjang_nama < 3 || $panjang_nama > 50) {
+        $error['nama_paket'] = 'Nama paket wajib diisi (3–50 karakter).';
+    } else {
+        // Nama paket harus unik, mengabaikan paket ini sendiri
+        $stmt = mysqli_prepare($koneksi, "SELECT id_paket FROM paket WHERE nama_paket = ? AND id_paket <> ?");
+        mysqli_stmt_bind_param($stmt, 'si', $old['nama_paket'], $id_paket);
+        mysqli_stmt_execute($stmt);
+        if (mysqli_fetch_assoc(mysqli_stmt_get_result($stmt))) {
+            $error['nama_paket'] = 'Nama paket sudah ada.';
+        }
+    }
+
+    $harga = (int) $old['harga'];
+    if (!ctype_digit($old['harga']) || $harga < 1000 || $harga > 1000000 || $harga % 100 !== 0) {
+        $error['harga'] = 'Harga harus Rp 1.000 – Rp 1.000.000, kelipatan Rp 100.';
+    }
+
+    if ($old['jenis'] === 'Per Jam') {
+        // Per Jam dipaksa 60 menit dan tanpa tarif lebih
+        $old['durasi_menit'] = 60;
+        $old['tarif_lebih']  = '';
+        $durasi_menit = 60;
+        $tarif_lebih  = null;
+    } else {
+        $durasi_menit = (int) $old['durasi_menit'];
+        if ($old['durasi_menit'] === '') {
+            $error['durasi_menit'] = 'Durasi wajib diisi untuk jenis Paket.';
+        } elseif (!ctype_digit($old['durasi_menit']) || $durasi_menit < 15 || $durasi_menit > 1440 || $durasi_menit % 15 !== 0) {
+            $error['durasi_menit'] = 'Durasi harus 15–1440 menit dan kelipatan 15.';
+        }
+
+        $tarif_lebih = (int) $old['tarif_lebih'];
+        if ($old['tarif_lebih'] === '') {
+            $error['tarif_lebih'] = 'Tarif lebih wajib diisi untuk jenis Paket.';
+        } elseif (!ctype_digit($old['tarif_lebih']) || $tarif_lebih < 1000 || $tarif_lebih > 100000 || $tarif_lebih % 100 !== 0) {
+            $error['tarif_lebih'] = 'Tarif lebih harus Rp 1.000 – Rp 100.000 per jam.';
+        }
+    }
+
+    if (mb_strlen($old['keterangan']) > 255) {
+        $error['keterangan'] = 'Keterangan maksimal 255 karakter.';
+    }
+
+    if (empty($error)) {
+        $keterangan = $old['keterangan'] === '' ? null : $old['keterangan'];
+
+        // BR-17: harga baru hanya berlaku untuk sesi berikutnya, karena sesi yang
+        // sedang berjalan sudah menyimpan snapshot harga di tabel transaksi.
+        $stmt = mysqli_prepare($koneksi,
+            "UPDATE paket
+             SET nama_paket = ?, jenis = ?, tipe_komputer = ?, durasi_menit = ?,
+                 harga = ?, tarif_lebih = ?, aktif = ?, keterangan = ?
+             WHERE id_paket = ?");
+        mysqli_stmt_bind_param($stmt, 'sssiiiisi',
+            $old['nama_paket'], $old['jenis'], $old['tipe_komputer'], $durasi_menit,
+            $harga, $tarif_lebih, $old['aktif'], $keterangan, $id_paket);
+
+        if (mysqli_stmt_execute($stmt)) {
+            set_flash('sukses', 'Data ' . $old['nama_paket'] . ' berhasil diperbarui.');
+            redirect('index.php');
+        }
+        set_flash('gagal', 'Terjadi kesalahan pada database. Silakan coba lagi.'); // NFR-10
+    }
+    // Gagal validasi: tidak redirect, form tampil lagi dengan $old dan $error
+}
 
 // KONTRAK DATA untuk frontend:
 //   $id_paket       int id paket yang diedit
 //   $sudah_dipakai  bool true jika paket pernah dipakai di transaksi
 //   $old            array isian: nama_paket, jenis, tipe_komputer, durasi_menit,
-//                   harga, tarif_lebih, aktif (1|0), keterangan (GET: dari database)
+//                   harga, tarif_lebih, aktif (1|0), keterangan
+//                   (GET: dari database, POST gagal: isian pengguna)
 //   $error          array pesan error per field
-
-$id_paket      = 4;    // DUMMY
-$sudah_dipakai = true; // DUMMY
-$old = [ // DUMMY
-    'nama_paket'    => 'Paket Reguler 3 Jam',
-    'jenis'         => 'Paket',
-    'tipe_komputer' => 'Reguler',
-    'durasi_menit'  => 180,
-    'harga'         => 15000,
-    'tarif_lebih'   => 6000,
-    'aktif'         => 1,
-    'keterangan'    => 'Paling laris',
-];
-$error = []; // DUMMY
 
 $judul = 'Edit Paket';
 $menu  = 'paket';
