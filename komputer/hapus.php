@@ -2,6 +2,7 @@
 // ================= BACKEND =================
 $base = '../';
 require $base . 'koneksi.php';
+wajib_login($base);
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     redirect($base . 'komputer/index.php');

@@ -2,6 +2,7 @@
 // ================= BACKEND =================
 $base = '../';
 require $base . 'koneksi.php';
+wajib_login($base);
 
 // KONTRAK DATA untuk frontend:
 //   $daftar      array baris: id_komputer, kode_komputer, tipe, spesifikasi (bisa NULL),

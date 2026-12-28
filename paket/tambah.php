@@ -2,6 +2,7 @@
 // ================= BACKEND =================
 $base = '../';
 require $base . 'koneksi.php';
+wajib_login($base);
 
 // GET: form kosong, checkbox aktif tercentang (FR-PKT-03)
 $old = [

@@ -2,6 +2,7 @@
 // ================= BACKEND =================
 $base = '../';
 require $base . 'koneksi.php';
+wajib_login($base);
 
 // Baris pengaturan tersimpan (id_pengaturan = 1)
 $pengaturan = ambil_pengaturan($koneksi);

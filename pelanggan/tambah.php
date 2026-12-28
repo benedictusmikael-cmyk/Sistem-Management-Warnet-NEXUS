@@ -2,6 +2,7 @@
 // ================= BACKEND =================
 $base = '../';
 require $base . 'koneksi.php';
+wajib_login($base);
 
 // GET: form kosong
 $old   = ['nama' => '', 'no_hp' => '', 'email' => '', 'alamat' => ''];

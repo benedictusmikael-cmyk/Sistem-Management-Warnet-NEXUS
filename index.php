@@ -2,6 +2,7 @@
 // ================= BACKEND =================
 $base = '';
 require $base . 'koneksi.php';
+wajib_login($base);
 
 // Semua query di halaman ini tanpa input pengguna, jadi cukup mysqli_query.
 

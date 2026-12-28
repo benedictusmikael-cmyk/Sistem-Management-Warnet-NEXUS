@@ -82,6 +82,24 @@ function redirect($url)
     exit;
 }
 
+// ===== Autentikasi =====
+
+// Cek apakah operator sudah login
+function sudah_login()
+{
+    return isset($_SESSION['id_pengguna']) && (int) $_SESSION['id_pengguna'] > 0;
+}
+
+// Wajibkan login sebelum menampilkan halaman terlindungi.
+// Panggil di blok BACKEND sebelum require layout/header.php.
+function wajib_login($base = '')
+{
+    if (!sudah_login()) {
+        set_flash('gagal', 'Silakan login terlebih dahulu.');
+        redirect($base . 'login.php');
+    }
+}
+
 // ===== Data pengaturan =====
 
 // Ambil satu-satunya baris tabel pengaturan (id_pengaturan = 1).

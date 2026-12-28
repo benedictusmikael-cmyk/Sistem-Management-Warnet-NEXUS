@@ -2,6 +2,7 @@
 // ================= BACKEND =================
 $base = '../';
 require $base . 'koneksi.php';
+wajib_login($base);
 
 // ----- 1. Ambil data pelanggan (?id=) -----
 $id = trim($_GET['id'] ?? '');

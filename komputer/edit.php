@@ -2,6 +2,7 @@
 // ================= BACKEND =================
 $base = '../';
 require $base . 'koneksi.php';
+wajib_login($base);
 
 // KONTRAK DATA untuk frontend:
 //   $id_komputer     int id komputer yang diedit

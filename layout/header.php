@@ -59,7 +59,15 @@ $daftar_menu = [
     <div class="app-body">
         <header class="topbar">
             <h1 class="topbar-judul"><?= e($judul) ?></h1>
-            <span class="topbar-info"><?= e(date('d/m/Y')) ?></span>
+            <div style="display: flex; align-items: center; gap: .6rem;">
+                <span class="topbar-info"><?= e(date('d/m/Y')) ?></span>
+                <?php if (sudah_login()): ?>
+                    <span class="topbar-info"><?= e($_SESSION['nama_lengkap'] ?? $_SESSION['username'] ?? 'Operator') ?></span>
+                    <form method="post" action="<?= $base ?>logout.php" class="no-print" style="margin: 0;">
+                        <button type="submit" class="btn btn-bahaya btn-kecil">Logout</button>
+                    </form>
+                <?php endif; ?>
+            </div>
         </header>
 
         <main class="konten">

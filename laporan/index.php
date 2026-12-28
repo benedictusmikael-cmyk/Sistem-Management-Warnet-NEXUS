@@ -2,6 +2,7 @@
 // ================= BACKEND =================
 $base = '../';
 require $base . 'koneksi.php';
+wajib_login($base);
 
 // ----- 1. Periode laporan (FR-LAP-01) -----
 // Default (belum pernah memilih): tanggal 1 bulan berjalan s.d. hari ini.

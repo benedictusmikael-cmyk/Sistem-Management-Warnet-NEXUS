@@ -3,6 +3,7 @@
 // FR-TRX-04: hapus transaksi. File ini tidak punya tampilan; selalu kembali ke index.php.
 $base = '../';
 require $base . 'koneksi.php';
+wajib_login($base);
 
 // Hapus hanya lewat POST (tombol + confirm() di index.php), bukan link GET (NFR-03)
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {

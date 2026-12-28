@@ -2,6 +2,7 @@
 // ================= BACKEND =================
 $base = '../';
 require $base . 'koneksi.php';
+wajib_login($base);
 
 // ----- 1. Baca search & filter dari URL (FR-PKT-02) -----
 $cari  = trim($_GET['cari'] ?? '');
