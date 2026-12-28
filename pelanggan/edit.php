@@ -2,6 +2,7 @@
 // ================= BACKEND =================
 $base = '../';
 require $base . 'koneksi.php';
+wajib_login($base);
 
 // TODO (Arkan): Validasi ?id= (tidak valid → 'Data tidak ditemukan.'), proses POST edit (FR-PLG-04).
 // Cek duplikat no. HP mengabaikan dirinya sendiri.

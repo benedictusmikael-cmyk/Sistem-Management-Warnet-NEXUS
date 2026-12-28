@@ -2,6 +2,7 @@
 // ================= BACKEND =================
 $base = '../';
 require $base . 'koneksi.php';
+wajib_login($base);
 
 // TODO (Arkan): Ganti blok // DUMMY dengan query daftar paket urut tipe, jenis, durasi (FR-PKT-01).
 // Search ?cari= pada nama_paket & keterangan, filter ?jenis= dan ?tipe= (FR-PKT-02).

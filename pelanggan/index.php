@@ -2,6 +2,7 @@
 // ================= BACKEND =================
 $base = '../';
 require $base . 'koneksi.php';
+wajib_login($base);
 
 // TODO (Arkan): Ganti blok // DUMMY dengan query daftar pelanggan urut nama A–Z (FR-PLG-01).
 // jumlah_kunjungan = jumlah transaksi Selesai (LEFT JOIN ... GROUP BY).

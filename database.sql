@@ -77,6 +77,17 @@ CREATE TABLE pengaturan (
     CONSTRAINT ck_pengaturan_satu_baris CHECK (id_pengaturan = 1)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
+-- 4.6 pengguna (akun operator untuk login)
+CREATE TABLE pengguna (
+    id_pengguna  INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    username     VARCHAR(50)  NOT NULL,
+    password     VARCHAR(255) NOT NULL,   -- hasil password_hash() PHP
+    nama_lengkap VARCHAR(100) NOT NULL,
+    dibuat_pada  TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id_pengguna),
+    UNIQUE KEY uk_username (username)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
 -- -----------------------------------------------------------------------------
 -- 2. Tabel transaksi (dibuat terakhir karena punya foreign key)
 -- -----------------------------------------------------------------------------
@@ -124,6 +135,11 @@ CREATE TABLE transaksi (
 
 INSERT INTO pengaturan (id_pengaturan, nama_warnet, alamat, no_telepon, pembulatan_menit, minimal_menit, diskon_member, pesan_struk) VALUES
 (1, 'NEXUS Net Gaming', 'Jl. Merdeka No. 12, Jakarta Pusat', '0215551234', 15, 30, 10, 'Terima kasih, selamat bermain lagi!');
+
+-- Akun awal operator (username: admin, password: admin123).
+-- Password disimpan sebagai hash bcrypt dari password_hash('admin123', PASSWORD_DEFAULT).
+INSERT INTO pengguna (id_pengguna, username, password, nama_lengkap) VALUES
+(1, 'admin', '$2y$10$YyRPXUPlBaSHm158/AsUTe5LijvkLIZLCViGDNPxV50NPHuj.k7Ha', 'Operator Utama');
 
 -- 10 komputer: PC-01..08 Reguler, PC-09..10 VIP. PC-08 Perbaikan.
 -- PC-07 sengaja TIDAK punya transaksi (uji hapus berhasil).

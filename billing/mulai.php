@@ -2,6 +2,7 @@
 // ================= BACKEND =================
 $base = '../';
 require $base . 'koneksi.php';
+wajib_login($base);
 
 $old   = ['id_komputer' => '', 'id_pelanggan' => '', 'id_paket' => '', 'catatan' => ''];
 $error = [];

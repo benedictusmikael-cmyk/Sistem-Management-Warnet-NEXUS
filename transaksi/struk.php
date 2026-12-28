@@ -2,6 +2,7 @@
 // ================= BACKEND =================
 $base = '../';
 require $base . 'koneksi.php';
+wajib_login($base);
 
 // FR-TRX-05: struk hanya untuk transaksi Selesai.
 // Halaman struk tidak memakai layout/header.php maupun layout/footer.php (FR-UMM-01).

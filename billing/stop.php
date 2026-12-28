@@ -2,6 +2,7 @@
 // ================= BACKEND =================
 $base = '../';
 require $base . 'koneksi.php';
+wajib_login($base);
 
 // ----- 1. Ambil sesi Aktif (dipakai GET dan POST) -----
 // POST membaca id dari form, GET dari ?id=

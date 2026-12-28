@@ -2,6 +2,7 @@
 // ================= BACKEND =================
 $base = '../';
 require $base . 'koneksi.php';
+wajib_login($base);
 
 // TODO (Arkan): Validasi ?id= (tidak valid → 'Data tidak ditemukan.'). Ambil data pelanggan,
 // total kunjungan/menit/pembayaran dari transaksi Selesai, sesi Aktif (jika ada),

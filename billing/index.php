@@ -2,6 +2,7 @@
 // ================= BACKEND =================
 $base = '../';
 require $base . 'koneksi.php';
+wajib_login($base);
 
 // FR-BIL-01: daftar sesi Aktif, urut kode komputer.
 // FR-BIL-02 / BR-11: detik berjalan dihitung MySQL (jam server), bukan jam browser.

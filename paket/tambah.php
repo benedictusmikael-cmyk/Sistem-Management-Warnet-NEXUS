@@ -2,6 +2,7 @@
 // ================= BACKEND =================
 $base = '../';
 require $base . 'koneksi.php';
+wajib_login($base);
 
 // TODO (Arkan): Proses POST tambah paket (FR-PKT-03) + validasi tabel docs/03 bagian 5.
 // Jenis Per Jam: server memaksa durasi_menit = 60 dan tarif_lebih = NULL.

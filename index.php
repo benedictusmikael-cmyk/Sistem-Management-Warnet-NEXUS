@@ -2,6 +2,7 @@
 // ================= BACKEND =================
 $base = '';
 require $base . 'koneksi.php';
+wajib_login($base);
 
 // TODO (Arkan): Ganti blok // DUMMY dengan query (FR-DSB-01 s/d FR-DSB-04).
 // - Status komputer pakai query 6.1 docs/02 (Tersedia + Dipakai + Perbaikan = Total).

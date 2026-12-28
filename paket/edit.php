@@ -2,6 +2,7 @@
 // ================= BACKEND =================
 $base = '../';
 require $base . 'koneksi.php';
+wajib_login($base);
 
 // TODO (Arkan): Validasi ?id= (tidak valid → 'Data tidak ditemukan.'), proses POST edit (FR-PKT-04).
 // Jika $sudah_dipakai, field jenis & tipe_komputer disabled sehingga TIDAK terkirim:

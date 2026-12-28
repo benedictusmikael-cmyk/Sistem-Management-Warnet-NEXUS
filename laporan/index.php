@@ -2,6 +2,7 @@
 // ================= BACKEND =================
 $base = '../';
 require $base . 'koneksi.php';
+wajib_login($base);
 
 // TODO (Arkan): Ganti blok // DUMMY (FR-LAP-01 s/d FR-LAP-05).
 // - Default periode: tanggal 1 bulan berjalan s.d. hari ini. Validasi wajib (checkdate, dari <= sampai);

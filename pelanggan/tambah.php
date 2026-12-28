@@ -2,6 +2,7 @@
 // ================= BACKEND =================
 $base = '../';
 require $base . 'koneksi.php';
+wajib_login($base);
 
 // TODO (Arkan): Proses POST tambah pelanggan (FR-PLG-03) + validasi tabel docs/03 bagian 4.
 // dibuat_pada terisi otomatis oleh database. Sukses → set_flash + redirect('index.php').
